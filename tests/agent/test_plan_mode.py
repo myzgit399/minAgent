@@ -345,10 +345,10 @@ def test_exit_decision_approved_exits():
     assert t.state is S.INACTIVE
 
 
-def test_exit_decision_abandoned_fails_closed():
+def test_exit_decision_abandoned_also_leaves_plan_mode():
     t = activated()
     assert t.exit_decision("abandoned") == "abandoned"
-    assert t.state is S.ACTIVE
+    assert t.state is S.INACTIVE  # grok clears plan mode on abandon too
 
 
 def test_exit_decision_unknown_fails_closed():

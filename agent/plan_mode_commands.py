@@ -51,7 +51,12 @@ def activate_for_session(session_id: str, cwd: Optional[str] = None, task: str =
 
 
 def exit_for_session(session_id: str, outcome: str = "approved", cwd: Optional[str] = None) -> dict:
-    """Approve / abandon / fail-closed exit for *session_id* via the native tool."""
+    """Approve / abandon / fail-closed exit for *session_id* via the native tool.
+
+    This is the CLI's ``/planmode approve`` path, so it passes
+    ``require_approval=False``: the person typing the command *is* the approval.
+    A model-initiated ``exit_plan_mode`` call still goes through the human gate.
+    """
     try:
         tool = _tool_module()
         result = tool.exit_plan_mode(
@@ -59,6 +64,7 @@ def exit_for_session(session_id: str, outcome: str = "approved", cwd: Optional[s
                 "session_id": session_id or "default",
                 "outcome": outcome or "approved",
                 "cwd": cwd or "",
+                "require_approval": False,
             }
         )
         return {

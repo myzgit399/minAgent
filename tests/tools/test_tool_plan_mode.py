@@ -40,7 +40,7 @@ def _enter(sid, workspace, **extra):
 
 
 def _exit(sid, workspace, outcome=None):
-    args = {"session_id": sid, "cwd": str(workspace)}
+    args = {"session_id": sid, "cwd": str(workspace), "require_approval": False}
     if outcome is not None:
         args["outcome"] = outcome
     return tpm.exit_plan_mode(args)
@@ -148,12 +148,12 @@ def test_exit_unknown_outcome_fails_closed_in_active(home, workspace):
     assert "Still in plan mode" in result["message"]
 
 
-def test_exit_abandoned_also_fails_closed(home, workspace):
+def test_exit_abandoned_leaves_plan_mode(home, workspace):
     _enter("s8", workspace)
     result = _exit("s8", workspace, "abandoned")
     assert result["success"] is False
-    assert result["state"] == "active"
-    assert tpm.get_plan_tracker("s8").state == PlanModeState.ACTIVE
+    assert result["state"] == "inactive"
+    assert tpm.get_plan_tracker("s8").state == PlanModeState.INACTIVE
 
 
 def test_exit_without_active_mode_returns_error(home, workspace):

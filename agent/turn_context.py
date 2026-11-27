@@ -904,6 +904,34 @@ def _withhold_blocked_prompt(agent: Any, turn_user_msg: dict[str, Any], typed: A
             logger.warning("withheld-prompt rewrite failed for session=%s", agent.session_id or "none", exc_info=True)
 
 
+def _plan_turn_reminder_safe(session_id: str) -> str:
+    """Per-turn Plan Mode reminder, or ``""`` when the session is not planning.
+
+    The state file is probed first with pure path work so the common case (no plan
+    mode) never imports ``tools.tool_plan_mode`` — that module pulls in
+    ``tools.registry``, which installs the local network policy and reads the
+    profile config, and prompt assembly must not pay that on every turn.
+    """
+    try:
+        import re
+        from pathlib import Path
+
+        from hermes_constants import get_hermes_home
+
+        sid = str(session_id or "")
+        if not sid:
+            return ""
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", sid).strip("._") or "default"
+        state_file = Path(get_hermes_home()) / "plan_mode" / f"{safe[:120]}.json"
+        if not state_file.exists():
+            return ""
+        from tools.tool_plan_mode import plan_turn_reminder
+
+        return plan_turn_reminder(sid) or ""
+    except Exception:
+        return ""  # plan mode is an overlay; never break prompt assembly
+
+
 def _collect_pre_llm_call_context(
     agent: Any, *, effective_task_id: str, turn_id: str, original_user_message: Any,
     messages: list[Any], conversation_history: Optional[list[Any]], blocks: Optional[list[str]] = None,
@@ -964,13 +992,9 @@ def _collect_pre_llm_call_context(
             _ctx_parts.append(_piece)
         # Core Plan Mode reminder: injected once per turn while plan mode is ACTIVE
         # (native port of grok's per-turn plan_mode_reminder, full/sparse alternating).
-        try:
-            from tools.tool_plan_mode import plan_turn_reminder
-            _plan_note = plan_turn_reminder(agent.session_id)
-            if _plan_note:
-                _ctx_parts.append(_plan_note)
-        except Exception:
-            pass  # plan mode is an overlay; never break prompt assembly
+        _plan_note = _plan_turn_reminder_safe(agent.session_id)
+        if _plan_note:
+            _ctx_parts.append(_plan_note)
         return "\n\n".join(_ctx_parts)
     except Exception as exc:
         logger.warning("pre_llm_call hook failed: %s", exc)

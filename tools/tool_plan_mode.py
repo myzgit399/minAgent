@@ -258,10 +258,18 @@ def enter_plan_mode(args: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
 
 
 def exit_plan_mode(args: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
-    """Exit plan mode after approval, or stay fail-closed if not approved."""
+    """Exit plan mode after approval, or stay fail-closed if not approved.
+
+    An ``approved`` outcome from the model still needs a human: unless the caller
+    passes ``require_approval=False`` (the CLI's ``/planmode approve``, where the
+    person already decided), the exit is escalated to the human approval gate and
+    **fails closed** when nobody can answer — the plan cannot be self-approved by
+    the model, mirroring grok's ``exit_plan_mode`` approval UI.
+    """
     session_id = str(args.get("session_id") or "default")
     cwd = args.get("cwd") or args.get("workspace_root") or None
     outcome = str(args.get("outcome") or "approved").strip().lower()
+    require_approval = bool(args.get("require_approval", True))
 
     tracker = get_plan_tracker(session_id, cwd)
     if tracker is None:
@@ -270,6 +278,36 @@ def exit_plan_mode(args: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
             "error": "no active plan mode",
             "state": "INACTIVE",
         }
+
+    state = _read_state(session_id)
+    plan_path = _plan_path_for(state, cwd)
+    plan_content = _read_plan_file(plan_path)
+
+    # Human gate: only an explicit programmatic caller may skip it.
+    if outcome == "approved" and require_approval:
+        try:
+            from tools.approval import request_tool_approval
+
+            preview = plan_content.strip()
+            if len(preview) > 1200:
+                preview = preview[:1200] + "\n… (truncated)"
+            verdict = request_tool_approval(
+                "exit_plan_mode",
+                f"Approve this plan and leave plan mode? Plan file: {plan_path}\n\n{preview or '(the plan file is empty)'}",
+            )
+            human_approved = bool(verdict.get("approved"))
+        except Exception:
+            human_approved = False  # fail closed: no gate, no exit
+        if not human_approved:
+            _call(tracker, "set_awaiting_plan_approval", True)
+            save_plan_tracker(session_id, tracker)
+            return {
+                "success": False,
+                "error": "plan approval declined or no human available to approve",
+                "state": _state_value(tracker) or "ACTIVE",
+                "plan_file_path": str(plan_path),
+                "message": "Still in plan mode — the plan has not been approved.",
+            }
 
     decision = _call(tracker, "exit_decision", outcome)
     if decision is None:
@@ -283,10 +321,6 @@ def exit_plan_mode(args: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
     if approved and not _state_value(tracker).strip().lower().endswith("inactive"):
         _call(tracker, "stage_exit", in_flight=False)
 
-    state = _read_state(session_id)
-    plan_path = _plan_path_for(state, cwd)
-    plan_content = _read_plan_file(plan_path)
-
     if approved:
         _call(tracker, "set_awaiting_plan_approval", False)
         save_plan_tracker(session_id, tracker)
@@ -298,6 +332,18 @@ def exit_plan_mode(args: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
             "plan_content": plan_content,
             "message": "Your plan has been approved. You can now start coding.",
             "reminder": str(reminder) if reminder else "",
+        }
+
+    if token == "abandoned":
+        # grok clears plan mode on abandon too — the person gave the plan up.
+        _call(tracker, "set_awaiting_plan_approval", False)
+        save_plan_tracker(session_id, tracker)
+        return {
+            "success": False,
+            "error": "plan abandoned",
+            "state": _state_value(tracker),
+            "plan_file_path": str(plan_path),
+            "message": "Plan abandoned — you are back in normal mode.",
         }
 
     _call(tracker, "set_awaiting_plan_approval", True)
@@ -408,9 +454,20 @@ EXIT_SCHEMA = {
             "session_id": {"type": "string", "description": "Session id whose plan mode is exited."},
             "outcome": {
                 "type": "string",
-                "enum": ["approved", "rejected", "unknown"],
+                "enum": ["approved", "abandoned", "rejected", "unknown"],
                 "default": "approved",
-                "description": "Approval outcome; only 'approved' leaves plan mode.",
+                "description": (
+                    "'approved' asks the user to approve and leaves plan mode; 'abandoned' "
+                    "drops the plan and leaves plan mode; anything else stays in plan mode."
+                ),
+            },
+            "require_approval": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "Ask the user before leaving plan mode (default). Only pass false when the "
+                    "user has already approved out of band."
+                ),
             },
             "cwd": {"type": "string", "description": "Workspace root (defaults to the current directory)."},
             "workspace_root": {"type": "string", "description": "Alias for cwd."},
