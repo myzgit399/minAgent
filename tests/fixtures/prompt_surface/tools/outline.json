@@ -1,0 +1,21 @@
+{
+  "description": "List top-level symbols of a file (read-only, in-process).",
+  "name": "outline",
+  "parameters": {
+    "properties": {
+      "path": {
+        "description": "Project-relative file path.",
+        "type": "string"
+      },
+      "project_path": {
+        "description": "Absolute path of the existing project directory.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "project_path",
+      "path"
+    ],
+    "type": "object"
+  }
+}

@@ -189,3 +189,9 @@ Coding Engine 因此新增：worktree 隔离（`options.worktree`）、符号摘
 5. **构建测试污染工作树** — 加 `PYTHONDONTWRITEBYTECODE` / `-p no:cacheprovider`。
 6. **引擎健康检查 404** — 引擎只暴露 `/v1/health`，客户端探 `/health`；补别名。
 7. **`[].filter(None)`** — JS 写法泄漏到 Python，子进程环境构造崩溃。
+
+---
+
+## 退役说明（Phase 4+5 / enMinAgent）
+
+本文描述的 Coding Engine 进程栈与会话路由已下线：引擎进程、`routing/`、`code_engine` / `code_engine_query` 工具均已删除。能力已内化为原生工具（`symbol_search` / `goto_definition` / `find_references` / `outline` / `fuzzy_files` / `git_status` / `run_checks`），注册在 `coding_native` toolset。以上历史内容仅作留档；现行架构见 [`code-engine-session.md`](code-engine-session.md) 的退役说明。

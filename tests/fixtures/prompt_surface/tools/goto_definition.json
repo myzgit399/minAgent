@@ -1,0 +1,21 @@
+{
+  "description": "Find where a symbol is defined (read-only, in-process).",
+  "name": "goto_definition",
+  "parameters": {
+    "properties": {
+      "project_path": {
+        "description": "Absolute path of the existing project directory.",
+        "type": "string"
+      },
+      "symbol": {
+        "description": "Symbol name to look up.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "project_path",
+      "symbol"
+    ],
+    "type": "object"
+  }
+}

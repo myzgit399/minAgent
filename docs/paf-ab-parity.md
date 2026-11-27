@@ -175,3 +175,9 @@ calls    : 2
 - **并行与任务追踪**：本轮补齐，A 的 `todo` 与 subagent fan-out 在 B 有对等物。
 - **可下线范围**：A 的 agent 执行路径可以下线；`xai-grok-ffi` 作为嵌入手段随之下线，不需要替代。
 - **不可下线**：若未来要保留终端形态，`pager`/`ptyctl` 才有意义 —— 那是产品决策，不是能力缺口。
+
+---
+
+## 退役说明（Phase 4+5 / enMinAgent）
+
+本文的 A/B 能力对照与「引擎覆盖 Grok Build」结论已成历史：Code Engine 进程层与 `routing/` 已删除，相关能力以内化原生工具（`coding_native` toolset）提供。保留本文仅作设计留档，不再代表现行架构。
