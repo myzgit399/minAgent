@@ -58,6 +58,8 @@ overrides:
   '@vitest/mocker': 4.1.12
 
 allowBuilds:
+  # koffi ships a native binding whose install script must run for xGrok FFI.
+  koffi: true
   unicode-animations: false
   esbuild@0.28.2: true
   node-pty@1.1.0: true
