@@ -1971,6 +1971,9 @@ DEFAULT_CONFIG = {
                 "worktree_create", "worktree_list", "worktree_remove", "worktree_gc", "worktree_usage",
                 # Structured diff review: discovery-only (enMinAgent).
                 "structured_diff",
+                # grok-build compatibility helpers (discovery-only, on demand).
+                "permissions_preflight", "project_search",
+                "list_agent_defs", "preview_agent_config", "list_hook_specs",
             ],
         },
         # Remote connector discovery/lifecycle through the Nous tool gateway.
