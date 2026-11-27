@@ -72,7 +72,13 @@ _CODING_NATIVE_TOOLS = [
     "symbol_search", "goto_definition", "find_references", "outline",
     "fuzzy_files", "git_status", "run_checks",
 ]
-_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS
+# Worktree management tools are discovery-only: registered in coding_native but
+# loaded on demand via tool_search defer (see config_defaults.tools.tool_search.defer)
+# so their schemas do not inflate every request. They are NOT core tools.
+_WORKTREE_TOOLS = [
+    "worktree_create", "worktree_list", "worktree_remove", "worktree_gc", "worktree_usage",
+]
+_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS
 
 # Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
 # config: another surface lacking them made no configuration choice.
@@ -188,9 +194,10 @@ TOOLSETS = {
     "coding_native": _ts(
         "Native coding tools: symbol navigation (symbol_search / goto_definition / "
         "find_references / outline), path fuzzy search (fuzzy_files), git status, "
-        "and check execution (run_checks). Discovery toolset for the in-process "
-        "replacement of the retired Code Engine.",
-        _CODING_NATIVE_TOOLS,
+        "check execution (run_checks) and isolated git worktree management "
+        "(worktree_*). Discovery toolset for the in-process replacement of the "
+        "retired Code Engine.",
+        _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS,
     ),
     "coding": _ts(
         "Coding-focused toolset: files, terminal, search, web docs, skills, todo, "

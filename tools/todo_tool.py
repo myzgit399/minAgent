@@ -1,12 +1,22 @@
 """Todo tool: in-memory, revisioned task list for multi-step work. State lives on the
 AIAgent (one per session), is re-injected after context compression, and every write bumps
 a monotonic revision so UI clients can reject stale updates. One ``todo_list`` tool: pass
-``todos`` to write, omit to read; every call returns the full list. No system-prompt mutation."""
+``todos`` to write, omit to read; every call returns the full list. No system-prompt mutation.
+
+Dependency-aware extension (port of ``engines/CodingEngine/todos.py``): items may declare
+``depends_on``; :meth:`TodoStore.ready` answers which pending items can start now, and
+:meth:`TodoStore.ordered` returns a topological order. Dependency cycles are refused on
+write instead of silently deadlocking. Optionally every list is mirrored to disk
+(one JSON file per ``task_id`` under ``$HERMES_HOME/todos``) so it survives a process
+restart.
+"""
 
 import json
+import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-VALID_STATUSES = {"pending", "in_progress", "completed", "cancelled"}
+VALID_STATUSES = {"pending", "in_progress", "completed", "blocked", "cancelled"}
 # The list is re-read after every compression (format_for_injection), so unbounded
 # content/count would defeat the compression it rides through. Caps apply equally to
 # model-authored items and caller-replayed API history.
@@ -19,25 +29,112 @@ _TRUNCATION_MARKER = "… [truncated]"
 # Persisted as ordinary message content; ContextCompressor keys on this stable header to
 # tell the synthetic post-compaction row from a real user message.
 TODO_INJECTION_HEADER = "[Your active task list was preserved across context compression]"
-_STATUS_MARKERS = {"completed": "[x]", "in_progress": "[>]", "pending": "[ ]", "cancelled": "[~]"}
-_ACTIVE_STATUSES = {"pending", "in_progress"}
+_STATUS_MARKERS = {"completed": "[x]", "in_progress": "[>]", "pending": "[ ]",
+                   "blocked": "[!]", "cancelled": "[~]"}
+_ACTIVE_STATUSES = {"pending", "in_progress", "blocked"}
+# "Ready" = a pending step that can be started now. A blocked step is waiting on
+# something outside the list and an in_progress step has already started, so neither
+# is offered as newly runnable (same rule as CodingEngine.TodoList.ready).
+_READY_STATUSES = {"pending"}
+# Only completed dependencies unlock a step. Cancelled/blocked/in_progress/pending are
+# all "unmet" here (the CodingEngine variant also treats cancelled as terminal; the
+# shared tool is deliberately stricter so a dropped prerequisite cannot green-light a
+# dependent task).
+_TERMINAL = "completed"
+# Disk mirror: one JSON per task under $HERMES_HOME/todos/<task_id>.json.
+TODO_PERSIST_DIRNAME = "todos"
+
+
+class TodoCycle(ValueError):
+    """Raised when ``depends_on`` contains a cycle — the plan would deadlock."""
+
+
+def _default_persist_dir() -> Optional[Path]:
+    """Resolve ``$HERMES_HOME/todos`` without importing heavy agent modules."""
+    home = os.environ.get("HERMES_HOME", "").strip()
+    if not home:
+        return None
+    return Path(home).expanduser() / TODO_PERSIST_DIRNAME
 
 
 class TodoStore:
     """In-memory todo list, one per AIAgent. List position is priority; items are
-    ``{id, content, status, parent?}`` — ``parent`` nests a subtask."""
+    ``{id, content, status, parent?, depends_on?, blocked_by?}`` — ``parent`` nests a
+    subtask, ``depends_on`` gates readiness on other ids.
 
-    def __init__(self):
+    ``task_id`` (with ``persist=True``) mirrors every write to a single JSON file so a
+    coding task survives a turn boundary, worktree switch or restart. Without those
+    arguments the store stays in-memory exactly as before — existing callers are
+    unaffected.
+    """
+
+    def __init__(self, *, task_id: str = "", persist: bool = False,
+                 persist_dir: Optional[os.PathLike | str] = None):
         self._items: list[dict[str, str]] = []
         self._revision = 0
+        self.task_id = str(task_id or "").strip()
+        self._persist_dir = Path(persist_dir) if persist_dir is not None else None
+        self._persist = bool(persist)
+        if self._persist and self.task_id:
+            self._load()
 
+    # -- persistence -----------------------------------------------------
+    def _persist_path(self) -> Optional[Path]:
+        if not self._persist or not self.task_id:
+            return None
+        base = self._persist_dir or _default_persist_dir()
+        if base is None:
+            return None
+        return base / f"{self._safe_filename(self.task_id)}.json"
+
+    @staticmethod
+    def _safe_filename(task_id: str) -> str:
+        """Keep task ids from escaping the persistence directory."""
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in task_id)
+        return safe or "default"
+
+    def _load(self) -> None:
+        """Restore a trusted on-disk snapshot without bumping the revision."""
+        path = self._persist_path()
+        if path is None or not path.is_file():
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            items, revision = data.get("todos", []), data.get("revision", 0)
+            if isinstance(items, list):
+                self._items = self._fresh_items(items)[:MAX_TODO_ITEMS]
+                try:
+                    self._revision = max(0, int(revision or 0))
+                except (TypeError, ValueError):
+                    self._revision = 0
+        except (OSError, ValueError, TypeError, KeyError):
+            pass  # corrupt/stale state is ignored; never crash the agent on startup
+
+    def _save(self) -> None:
+        """Atomic per-task write — a crashed write must not corrupt the list."""
+        path = self._persist_path()
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = path.with_suffix(path.suffix + ".tmp")
+            temporary.write_text(
+                json.dumps(self.snapshot(), ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(path)
+        except OSError:
+            pass  # persistence is best-effort; in-memory state stays authoritative
+
+    # -- core write / read ------------------------------------------------
     def _fresh_items(self, todos: list[dict[str, Any]]) -> list[dict[str, str]]:
-        """Validate, dedupe and order a whole new list (replace / restore)."""
-        return self._normalize_order([self._validate(t) for t in self._dedupe_by_id(todos)])
+        """Validate, dedupe, order and check dependencies of a whole new list."""
+        items = self._normalize_order([self._validate(t) for t in self._dedupe_by_id(todos)])
+        self._assert_acyclic(items)
+        return items
 
     def write(self, todos: list[dict[str, Any]], merge: bool = False) -> list[dict[str, str]]:
         """Replace the list (default) or merge by id; returns the full list after writing.
-        Raises ValueError (leaving the list untouched) if any item is invalid."""
+        Raises ValueError (leaving the list untouched) if any item is invalid or a
+        dependency cycle is introduced."""
         before = self.read()
         try:
             if merge:
@@ -49,8 +146,10 @@ class TodoStore:
             raise
         del self._items[MAX_TODO_ITEMS:]  # keep the priority head; replays can't grow unbounded
         self._sanitize_parents(self._items)
+        self._refresh_blocked_by(self._items)
         if self._items != before:
             self._revision += 1
+            self._save()
         return self.read()
 
     def _merge(self, todos: list[dict[str, Any]]) -> None:
@@ -76,9 +175,17 @@ class TodoStore:
                     cur["parent"] = parent
                 else:
                     cur.pop("parent", None)
+            if "depends_on" in t:
+                deps = self._coerce_deps(t.get("depends_on"))
+                if deps:
+                    cur["depends_on"] = deps
+                else:
+                    cur.pop("depends_on", None)
         # Rebuild preserving original order for existing items (first occurrence wins).
         rebuilt = {item["id"]: existing.get(item["id"], item) for item in self._items}
-        self._items = self._normalize_order(list(rebuilt.values()))
+        merged = self._normalize_order(list(rebuilt.values()))
+        self._assert_acyclic(merged)  # refuse a cycle, leaving the caller's state intact
+        self._items = merged
 
     def read(self) -> list[dict[str, str]]:
         return [item.copy() for item in self._items]
@@ -99,11 +206,85 @@ class TodoStore:
             self._revision = 0
         return self.read()
 
+    # -- dependency-aware queries ----------------------------------------
+    @staticmethod
+    def _coerce_deps(value: Any) -> List[str]:
+        """Normalize ``depends_on`` to a de-duped list of ids."""
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, (list, tuple, set)):
+            return []
+        return list(dict.fromkeys(str(v).strip() for v in value if str(v).strip()))
+
+    @staticmethod
+    def blocked_by(item: dict[str, str], items: List[dict[str, str]]) -> List[str]:
+        """Ids this item still waits on (dependencies that are not completed)."""
+        by_id = {i["id"]: i for i in items}
+        return [
+            dep for dep in item.get("depends_on", [])
+            if dep in by_id and by_id[dep]["status"] != _TERMINAL
+        ]
+
+    def ready(self) -> List[dict[str, str]]:
+        """Pending items whose dependencies are all completed — runnable now."""
+        return [
+            item.copy() for item in self._items
+            if item["status"] in _READY_STATUSES
+            and not self.blocked_by(item, self._items)
+        ]
+
+    def ordered(self) -> List[dict[str, str]]:
+        """Items in topological order (ties broken by authored position).
+        Raises :class:`TodoCycle` rather than returning a partial order."""
+        items = self.read()
+        remaining = {item["id"]: item for item in items}
+        resolved: List[dict[str, str]] = []
+        while remaining:
+            progressed = False
+            for identifier in list(remaining):
+                item = remaining[identifier]
+                if all(dep not in remaining for dep in item.get("depends_on", [])):
+                    resolved.append(item)
+                    del remaining[identifier]
+                    progressed = True
+            if not progressed:
+                raise TodoCycle(
+                    f"dependency cycle among: {', '.join(sorted(remaining))}")
+        return resolved
+
+    @staticmethod
+    def _assert_acyclic(items: List[dict[str, str]]) -> None:
+        """Refuse a dependency cycle (same rule as CodingEngine.TodoList.order)."""
+        remaining = {item["id"]: item for item in items}
+        while remaining:
+            progressed = False
+            for identifier in list(remaining):
+                item = remaining[identifier]
+                if all(dep not in remaining for dep in item.get("depends_on", [])):
+                    del remaining[identifier]
+                    progressed = True
+            if not progressed:
+                raise TodoCycle(
+                    f"dependency cycle among: {', '.join(sorted(remaining))}")
+
+    @staticmethod
+    def _refresh_blocked_by(items: List[dict[str, str]]) -> None:
+        """Keep the exposed ``blocked_by`` field in sync with the live dependency state."""
+        by_id = {item["id"]: item for item in items}
+        for item in items:
+            deps = item.get("depends_on", [])
+            unmet = [d for d in deps if d in by_id and by_id[d]["status"] != _TERMINAL]
+            if unmet:
+                item["blocked_by"] = unmet
+            else:
+                item.pop("blocked_by", None)
+
+    # -- rendering -------------------------------------------------------
     def format_for_injection(self) -> Optional[str]:
         """Render the list for post-compression injection, or None if nothing active. Only
-        pending/in_progress items are injected — finished ones make the model re-do work after
-        compression. A parent is kept (with its real status marker) when any descendant is
-        active so subtasks keep context."""
+        pending/in_progress/blocked items are injected — finished ones make the model re-do
+        work after compression. A parent is kept (with its real status marker) when any
+        descendant is active so subtasks keep context."""
         if not self._items:
             return None
         children: dict[str, list[dict[str, str]]] = {}
@@ -119,8 +300,11 @@ class TodoStore:
             keep = item["status"] in _ACTIVE_STATUSES or has_active_kid
             if keep:
                 marker = _STATUS_MARKERS.get(item["status"], "[?]")
+                suffix = ""
+                if item.get("blocked_by"):
+                    suffix = f" (waits on: {', '.join(item['blocked_by'])})"
                 out.append(f"{'  ' * depth}- {marker} {item['id']}. "
-                           f"{item['content']} ({item['status']})")
+                           f"{item['content']} ({item['status']}){suffix}")
                 out.extend(kid_lines)
             return keep
 
@@ -139,7 +323,7 @@ class TodoStore:
 
     @staticmethod
     def _validate(item: dict[str, Any]) -> dict[str, str]:
-        """Normalize one item to ``{id, content, status, parent?}`` (placeholders when missing)."""
+        """Normalize one item to ``{id, content, status, parent?, depends_on?}``."""
         if not isinstance(item, dict):
             return {"id": "?", "content": "(invalid item)", "status": "pending"}
         item_id = str(item.get("id", "")).strip() or "?"
@@ -156,6 +340,9 @@ class TodoStore:
         parent = str(item.get("parent") or "").strip()
         if parent and parent != item_id:
             result["parent"] = parent
+        deps = [d for d in TodoStore._coerce_deps(item.get("depends_on")) if d != item_id]
+        if deps:
+            result["depends_on"] = deps
         return result
 
     @staticmethod
@@ -199,10 +386,23 @@ class TodoStore:
 
 
 def todo_tool(todos: Optional[list[dict[str, Any]]] = None, merge: bool = False,
-              store: Optional[TodoStore] = None) -> str:
-    """Write ``todos`` (replace, or ``merge`` by id) or read when None -> list + summary JSON."""
+              store: Optional[TodoStore] = None, *, task_id: str = "",
+              persist: bool = False) -> str:
+    """Write ``todos`` (replace, or ``merge`` by id) or read when None -> list + summary JSON.
+
+    ``task_id``/``persist`` switch on per-task disk persistence; existing callers that
+    pass only ``todos``/``merge``/``store`` behave exactly as before.
+    """
     if store is None:
         return tool_error("TodoStore not initialized")
+    if task_id and store.task_id != task_id:
+        store.task_id = task_id
+        if persist or store._persist:
+            store._persist = True
+            if todos is None:
+                store._load()  # switching task id: read that task's snapshot
+    if persist:
+        store._persist = True
     if todos is None:
         items = store.read()
     else:
@@ -210,13 +410,21 @@ def todo_tool(todos: Optional[list[dict[str, Any]]] = None, merge: bool = False,
             return tool_error(f"todos must be a list, got {type(todos).__name__}")
         try:
             items = store.write(todos, merge)
+        except TodoCycle as e:
+            return tool_error(str(e))
         except ValueError as e:
             return tool_error(str(e))
     summary = {"total": len(items)}
-    for status in ("pending", "in_progress", "completed", "cancelled"):
+    for status in ("pending", "in_progress", "completed", "blocked", "cancelled"):
         summary[status] = sum(1 for i in items if i["status"] == status)
-    return json.dumps({"todos": items, "revision": store.snapshot()["revision"],
-                       "summary": summary}, ensure_ascii=False)
+    summary["ready"] = sum(1 for i in items if i["id"] in {r["id"] for r in store.ready()})
+    payload = {"todos": items, "revision": store.snapshot()["revision"], "summary": summary}
+    try:
+        payload["order"] = [i["id"] for i in store.ordered()]
+    except TodoCycle:
+        payload["order"] = []
+        payload["error"] = "dependency cycle detected"
+    return json.dumps(payload, ensure_ascii=False)
 
 
 def check_todo_requirements() -> bool:
@@ -237,9 +445,13 @@ TODO_SCHEMA = {
         "Call with no parameters to read the current list.\n"
         "List order is priority. Only ONE item in_progress at a time. "
         "Break large phases into subtasks via parent. "
-        "Mark an item completed only after the work is verified done, never "
-        "based on intent. If something fails, cancel it and add a revised "
-        "item. Always returns the full current list."
+        "Declare dependencies via depends_on: a task is ready only once every "
+        "dependency is completed. Use ready/order to see what can start now and "
+        "in what sequence; cycles are rejected. Mark an item completed only after "
+        "the work is verified done, never based on intent. If something fails, "
+        "mark it blocked (or cancel it) and add a revised item; dependents stay "
+        "pending/blocked until their dependencies complete. Always returns the full "
+        "current list."
     ),
     "parameters": {
         "type": "object",
@@ -259,11 +471,16 @@ TODO_SCHEMA = {
                         },
                         "status": {
                             "type": "string",
-                            "enum": ["pending", "in_progress", "completed", "cancelled"]
+                            "enum": ["pending", "in_progress", "completed", "blocked", "cancelled"]
                         },
                         "parent": {
                             "type": "string",
                             "description": "Optional id of another item, making this a nested subtask. Omit for top-level."
+                        },
+                        "depends_on": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Ids that must be completed before this item is ready."
                         }
                     },
                     "required": ["id", "content", "status"]
@@ -275,6 +492,15 @@ TODO_SCHEMA = {
                     "true: update existing items by id, add new ones. "
                     "false (default): replace the entire list with a fresh plan."
                 ),
+                "default": False
+            },
+            "task_id": {
+                "type": "string",
+                "description": "Optional task id; with persistence enabled, selects the on-disk list."
+            },
+            "persist": {
+                "type": "boolean",
+                "description": "Mirror this list to $HERMES_HOME/todos/<task_id>.json so it survives restarts.",
                 "default": False
             }
         },
@@ -332,5 +558,6 @@ from tools.registry import registry, tool_error
 registry.register(
     name="todo_list", toolset="todo", schema=TODO_SCHEMA, check_fn=check_todo_requirements,
     handler=lambda args, **kw: todo_tool(
-        todos=args.get("todos"), merge=args.get("merge", False), store=kw.get("store")),
+        todos=args.get("todos"), merge=args.get("merge", False), store=kw.get("store"),
+        task_id=args.get("task_id", ""), persist=args.get("persist", False)),
     emoji="📋")

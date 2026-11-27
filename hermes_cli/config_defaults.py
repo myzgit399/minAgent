@@ -1967,6 +1967,8 @@ DEFAULT_CONFIG = {
                 "drive_preview", "gui_tour", "desktop_preview", "annotate_preview", "manage_catalog",
                 "show_tip", "desktop_project", "close_terminal",
                 "set_theme", "read_terminal", "read_window_below", "focus_pane",
+                # Native worktree management: discovery-only (enMinAgent), loaded on demand.
+                "worktree_create", "worktree_list", "worktree_remove", "worktree_gc", "worktree_usage",
             ],
         },
         # Remote connector discovery/lifecycle through the Nous tool gateway.
