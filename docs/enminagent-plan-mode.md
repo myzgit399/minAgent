@@ -23,7 +23,13 @@ grok 的 plan mode 是 `xai-grok-shell/src/session/plan_mode.rs` 的 `PlanModeTr
 | `PlanModeSnapshot` 持久化到 session 目录 | 每 session 一个 JSON，`<hermes home>/plan_mode/<sid>.json`，线程锁 + 原子 replace，损坏 JSON 当无状态 | `tools/tool_plan_mode.py` |
 | 计划文件 seed（不截断已有内容） | `_seed_plan_file()`：父目录 mkdir，仅不存在时写 `# Implementation Plan\n` | `tools/tool_plan_mode.py` |
 | exit 审批 fail-closed（未知 outcome 留在 plan mode） | `exit_decision()`：仅 `approved` 退出，`abandoned`/未知 fail-closed | `agent/plan_mode.py` + `tools/tool_plan_mode.py` |
-| pager 的 `pre_tool_call` 编辑拦截 | 内置插件 `plugins/plan-mode/` 注册 `pre_tool_call`（返回 `{"action":"block",...}`）+ `pre_llm_call`（注入 `{"context": reminder}`） | `plugins/plan-mode/__init__.py` |
+| pager 的 `pre_tool_call` 编辑拦截 | **核心工具路径**：`agent/tool_executor._pre_tool_block` 与 `agent/agent_runtime_helpers._pre_tool_block_message` 在插件 hook 放行后仍会咨询核心 gate（fail-open；plan mode 未激活时每次调用只付一次 `stat`） | `agent/tool_executor.py`、`agent/agent_runtime_helpers.py` |
+| 每轮 reminder 注入 | `agent/turn_context._collect_pre_llm_call_context` 在装配用户消息上下文时追加（full/sparse 交替） | `agent/turn_context.py` |
+| 可选插件封装（非必需） | `plugins/plan-mode/` 注册 `pre_tool_call` + `pre_llm_call`，供显式启用的用户复用；**核心已是权威执行点** | `plugins/plan-mode/__init__.py` |
+
+> 为什么编辑门不在插件里：bundled hook 插件的 `kind` 是 `standalone`，`gate_manifest` 只在
+> `plugins.enabled` 列出时才加载它——新装机器上会「有状态、无强制」。grok 把这套放在 session
+> 核心里，minAgent 同样放在工具路径上，插件仅作为可选封装保留。
 
 ## 用户接口
 
