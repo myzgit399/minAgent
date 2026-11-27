@@ -661,9 +661,34 @@ def _blocked_tool_result(agent, ref: _ToolCallRef, *, block_body: dict[str, Any]
     return result
 
 
+def _plan_mode_block(agent, tool_name: str, args) -> "str | None":
+    """Core Plan Mode edit gate: refuse mutations outside the plan file while ACTIVE.
+
+    Plan mode is a *core* capability (native port of grok's plan_mode.rs), so the
+    gate lives on the tool path, not in an opt-in plugin.  Fail-open on any error:
+    a broken gate must not block normal work; when plan mode is inactive this is
+    one ``stat`` per call (see ``tools.tool_plan_mode.plan_edit_gate``).
+    """
+    try:
+        from tools.tool_plan_mode import plan_edit_gate
+
+        session_id = getattr(agent, "session_id", "") or ""
+        if not session_id:
+            return None
+        allowed, message = plan_edit_gate(
+            tool_name, args if isinstance(args, dict) else {}, session_id
+        )
+        if allowed:
+            return None
+        return message or "Blocked: file edits are not allowed in plan mode."
+    except Exception:
+        return None
+
+
 def _pre_tool_block(agent, ref: _ToolCallRef):
-    """Run ``pre_tool_call`` plugin hooks; returns ``(block_message, final_args)`` with any
-    hook-modified args applied. Hook failures never block."""
+    """Run ``pre_tool_call`` plugin hooks and the core plan-mode gate; returns
+    ``(block_message, final_args)`` with any hook-modified args applied. Hook failures never block."""
+    block_msg, final_args = None, ref.args
     try:
         from hermes_cli.plugins import _dispatch_pre_tool_call_hooks
 
@@ -673,9 +698,12 @@ def _pre_tool_block(agent, ref: _ToolCallRef):
             **tool_hook_ids(agent, ref.task_id, ref.call_id),
             middleware_trace=list(ref.trace),
         )
-        return block_msg, (ref.args if modified_args is None else modified_args)
+        final_args = ref.args if modified_args is None else modified_args
     except Exception:
-        return None, ref.args
+        block_msg, final_args = None, ref.args
+    if block_msg is None:
+        block_msg = _plan_mode_block(agent, ref.name, final_args)
+    return block_msg, final_args
 
 
 def _dispatch_authorized_once(

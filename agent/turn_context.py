@@ -962,6 +962,15 @@ def _collect_pre_llm_call_context(
                 except Exception as _spill_exc:
                     logger.warning("hook context spill failed: %s", _spill_exc)
             _ctx_parts.append(_piece)
+        # Core Plan Mode reminder: injected once per turn while plan mode is ACTIVE
+        # (native port of grok's per-turn plan_mode_reminder, full/sparse alternating).
+        try:
+            from tools.tool_plan_mode import plan_turn_reminder
+            _plan_note = plan_turn_reminder(agent.session_id)
+            if _plan_note:
+                _ctx_parts.append(_plan_note)
+        except Exception:
+            pass  # plan mode is an overlay; never break prompt assembly
         return "\n\n".join(_ctx_parts)
     except Exception as exc:
         logger.warning("pre_llm_call hook failed: %s", exc)

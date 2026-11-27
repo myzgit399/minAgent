@@ -320,7 +320,11 @@ def plan_edit_gate(tool_name: str, args: dict[str, Any], session_id: str) -> tup
 
     Only an ACTIVE plan mode gates edits; anything else allows them.  The
     dependency's ``is_edit_allowed`` decides what counts as the plan file.
+    Fast path: a session with no state file (the common case) pays one ``stat``
+    and nothing else.
     """
+    if not session_id or not _state_path(session_id).exists():
+        return True, ""
     tracker = get_plan_tracker(session_id)
     if tracker is None or not _is_active(tracker):
         return True, ""
@@ -329,6 +333,34 @@ def plan_edit_gate(tool_name: str, args: dict[str, Any], session_id: str) -> tup
         return True, ""
     message = _call(tracker, "edit_rejection_message")
     return False, str(message) if message else "Edits are disabled while plan mode is active."
+
+
+def plan_turn_reminder(session_id: str, cwd: Optional[str] = None) -> Optional[str]:
+    """Reminder for a fresh turn when plan mode is ACTIVE; advances full/sparse alternation.
+
+    Called once per turn by the core prompt path (``agent/turn_context.py``), so it
+    mirrors grok's per-turn reminder injection: the first turn gets the full
+    template, the next the sparse one, and so on.  Returns ``None`` when plan mode
+    is not active for *session_id*.
+    """
+    if not session_id or not _state_path(session_id).exists():
+        return None
+    tracker = get_plan_tracker(session_id, cwd)
+    if tracker is None or not _is_active(tracker):
+        return None
+    kwargs: dict[str, Any] = {
+        "plan_has_content": bool(
+            _read_plan_file(getattr(tracker, "plan_file_path", "")).strip()
+        ),
+        # A per-turn reminder is never the "Returning to Plan Mode" notice; that one
+        # is delivered once by the enter_plan_mode tool result.
+        "reentry": False,
+    }
+    text = _reminder(tracker, **kwargs)
+    # Advance the alternation so the following turn gets the sparse reminder.
+    _call(tracker, "record_reminder_injected")
+    save_plan_tracker(session_id, tracker)
+    return text or None
 
 
 def plan_reminder_for_session(

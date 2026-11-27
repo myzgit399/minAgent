@@ -2480,7 +2480,9 @@ def switch_model(
 
 
 def _pre_tool_block_message(agent, function_name, function_args, effective_task_id, tool_call_id, middleware_trace):
-    """Plugin pre-tool-call hook verdict: ``(block_message, function_args)``; failures never block."""
+    """Plugin pre-tool-call hook verdict plus the core plan-mode gate:
+    ``(block_message, function_args)``; failures never block."""
+    block_message, final_args = None, function_args
     try:
         from hermes_cli.plugins import _dispatch_pre_tool_call_hooks
         block_message, modified_args = _dispatch_pre_tool_call_hooks(
@@ -2490,9 +2492,22 @@ def _pre_tool_block_message(agent, function_name, function_args, effective_task_
             api_request_id=getattr(agent, "_current_api_request_id", "") or "",
             middleware_trace=list(middleware_trace),
         )
-        return block_message, (modified_args if modified_args is not None else function_args)
+        final_args = modified_args if modified_args is not None else function_args
     except Exception:
-        return None, function_args
+        block_message, final_args = None, function_args
+    if block_message is None:
+        try:
+            from tools.tool_plan_mode import plan_edit_gate
+            _sid = getattr(agent, "session_id", "") or ""
+            if _sid:
+                _allowed, _message = plan_edit_gate(
+                    function_name, final_args if isinstance(final_args, dict) else {}, _sid
+                )
+                if not _allowed:
+                    block_message = _message or "Blocked: file edits are not allowed in plan mode."
+        except Exception:
+            block_message = None
+    return block_message, final_args
 
 
 def invoke_tool(agent, function_name: str, function_args: dict, effective_task_id: str,
