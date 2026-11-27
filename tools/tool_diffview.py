@@ -208,7 +208,25 @@ def structured_diff(args: Dict[str, Any], **_kwargs: Any) -> str:
         task_id = str(args.get("task_id") or "").strip()
         edited = (explicit | _session_edited(task_id, cwd, changed)) & changed
 
-        from engines.CodingEngine.diffview import attribute, render_gutter, summarise
+        from engines.CodingEngine.diffview import (
+            attribute,
+            render_gutter,
+            render_side_by_side,
+            summarise,
+        )
+
+        # Optional read-only render mode. ``gutter`` is already emitted for every
+        # hunk (kept for backwards compatibility); ``side_by_side`` pairs the
+        # old/new columns using the pure ``diffview.render_side_by_side``. The
+        # frontend review panel renders a unified view only, so the agent can
+        # ask for a split view here without any UI change or side effect.
+        render_mode = str(args.get("render") or "gutter").strip().lower()
+        if render_mode not in {"gutter", "side_by_side", "none"}:
+            return json.dumps({
+                "success": False,
+                "error": "render must be one of gutter, side_by_side, none",
+            })
+        render_width = min(max(10, int(args.get("render_width") or 72)), 400)
 
         hunks = [hunk for _path, hunk in pairs]
         attribute(hunks, edited_paths=edited)
@@ -219,6 +237,7 @@ def structured_diff(args: Dict[str, Any], **_kwargs: Any) -> str:
             item["path"] = _rel(path, cwd)
             item["staged"] = getattr(hunk, "path", "") in staged_paths
             item["gutter"] = render_gutter([hunk])
+            item["side_by_side"] = render_side_by_side([hunk], width=render_width)
             wire_hunks.append(item)
 
         per_file: Dict[str, dict] = {}
@@ -254,6 +273,11 @@ def structured_diff(args: Dict[str, Any], **_kwargs: Any) -> str:
             "files": list(per_file.values()),
             "hunks": wire_hunks,
             "gutter": render_gutter(hunks),
+            "render": render_mode,
+            "side_by_side": (
+                render_side_by_side(hunks, width=render_width)
+                if render_mode == "side_by_side" else ""
+            ),
             "stat": collected.get("stat", ""),
             "empty": bool(collected.get("empty")),
             "untracked": collected.get("untracked", []),
@@ -301,6 +325,19 @@ registry.register(
                 "max_hunks": {
                     "type": "integer",
                     "description": "Maximum hunks to return (default 100).",
+                },
+                "render": {
+                    "type": "string",
+                    "enum": ["gutter", "side_by_side", "none"],
+                    "description": (
+                        "Read-only render mode: 'gutter' (default, line numbers), "
+                        "'side_by_side' (old|new columns), or 'none'. Each hunk also "
+                        "always carries gutter and side_by_side text."
+                    ),
+                },
+                "render_width": {
+                    "type": "integer",
+                    "description": "Total character width of a side-by-side view (default 72, 10-400).",
                 },
             },
             "required": [],

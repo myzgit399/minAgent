@@ -74,13 +74,20 @@ _CODING_NATIVE_TOOLS = [
 ]
 # Structured diff review (agent/external attribution) is discovery-only, like worktree tools.
 _DIFFVIEW_TOOLS = ["structured_diff"]
+# grok-build compatibility helpers: permissions preflight, scored project search,
+# named agent definitions, external-config preview and Claude/grok hook specs.
+# All are discovery-only (defer) — they must not inflate every request.
+_GROK_COMPAT_TOOLS = [
+    "permissions_preflight", "project_search",
+    "list_agent_defs", "preview_agent_config", "list_hook_specs",
+]
 # Worktree management tools are discovery-only: registered in coding_native but
 # loaded on demand via tool_search defer (see config_defaults.tools.tool_search.defer)
 # so their schemas do not inflate every request. They are NOT core tools.
 _WORKTREE_TOOLS = [
     "worktree_create", "worktree_list", "worktree_remove", "worktree_gc", "worktree_usage",
 ]
-_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS + _DIFFVIEW_TOOLS
+_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS + _DIFFVIEW_TOOLS + _GROK_COMPAT_TOOLS
 
 # Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
 # config: another surface lacking them made no configuration choice.
@@ -197,10 +204,9 @@ TOOLSETS = {
         "Native coding tools: symbol navigation (symbol_search / goto_definition / "
         "find_references / outline), path fuzzy search (fuzzy_files), git status, "
         "check execution (run_checks), structured diff review (structured_diff) "
-        "and isolated git worktree management "
-        "(worktree_*). Discovery toolset for the in-process replacement of the "
-        "retired Code Engine.",
-        _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS + _DIFFVIEW_TOOLS,
+        "and isolated git worktree management (worktree_*). Discovery toolset for "
+        "the in-process replacement of the retired Code Engine.",
+        _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS + _DIFFVIEW_TOOLS + _GROK_COMPAT_TOOLS,
     ),
     "coding": _ts(
         "Coding-focused toolset: files, terminal, search, web docs, skills, todo, "
