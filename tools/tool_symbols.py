@@ -4,6 +4,12 @@ Thin process-layer wrappers over the in-process symbol index in
 ``engines.CodingEngine.graph``. No subprocess, no JSON-RPC: the engine library
 is called directly. Every handler returns a JSON string and never raises to the
 agent.
+
+``goto_definition`` / ``find_references`` additionally borrow minAgent's
+already-running LSP client (via ``engines.CodingEngine.lsp_nav``) so lookups
+resolve through imports and re-exports.  The static index always supplies the
+anchor; when the language server is absent or times out the static answer is
+returned unchanged.  Results carry ``source: "lsp" | "static"``.
 """
 
 from __future__ import annotations
@@ -37,10 +43,50 @@ def _payload_error(exc: Exception) -> str:
     )
 
 
-def _navigator(project: Path):
+def _lsp_enabled(args: Dict[str, Any]) -> bool:
+    """The ``lsp`` switch defaults on; only an explicit False disables it."""
+    value = args.get("lsp", True)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in {"0", "false", "no", "off"}
+    return bool(value)
+
+
+def _nav_lsp(project: Path):
+    """Borrow the running minAgent LSP client for *project*, or ``None``.
+
+    Kept in one place so ``goto_definition`` and ``find_references`` share the
+    exact same wiring.  Every acquisition failure is swallowed: navigation must
+    degrade to the static index rather than surface an error to the agent.
+
+    ``lsp_nav.minagent_requestor`` references ``pathlib`` without importing it
+    (it only imports ``from pathlib import Path``).  That module is off-limits
+    for this change, so bind the name on its module object before calling — a
+    local, side-effect-free shim.  ``NameError`` is still caught as a fallback
+    in case the module is later fixed or reshaped.
+    """
+    try:
+        from engines.CodingEngine import lsp_nav
+
+        if not getattr(lsp_nav, "pathlib", None):
+            import pathlib as _pathlib
+
+            lsp_nav.pathlib = _pathlib
+        requestor = lsp_nav.minagent_requestor(project)
+        if requestor is None:
+            return None
+        return lsp_nav.LspNavigator(requestor=requestor, root=project)
+    except Exception:  # noqa: BLE001 - LSP is strictly optional
+        return None
+
+
+def _navigator(project: Path, *, lsp: bool = True):
     from engines.CodingEngine.graph import build_navigator
 
-    return build_navigator(str(project), use_cache=True, exclude=(), lsp=None)
+    return build_navigator(
+        str(project), use_cache=True, exclude=(), lsp=_nav_lsp(project) if lsp else None
+    )
 
 
 def symbol_search_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
@@ -50,7 +96,7 @@ def symbol_search_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
         if not query:
             return json.dumps({"success": False, "error": "query is required"})
         limit = min(max(1, int(args.get("limit") or _DEFAULT_SEARCH_LIMIT)), 200)
-        navigator, cached = _navigator(project)
+        navigator, cached = _navigator(project, lsp=False)
         symbols = [symbol.wire() for symbol in navigator.search(query, limit=limit)]
         return json.dumps(
             {
@@ -73,7 +119,7 @@ def goto_definition_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
         name = str(args.get("symbol") or "").strip()
         if not name:
             return json.dumps({"success": False, "error": "symbol is required"})
-        navigator, cached = _navigator(project)
+        navigator, cached = _navigator(project, lsp=_lsp_enabled(args))
         result = navigator.goto_definition(name)
         return json.dumps(
             {"success": True, "project": str(project), "cached": cached, **result.wire()},
@@ -93,7 +139,7 @@ def find_references_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
             max(1, int(args.get("limit") or _DEFAULT_REFERENCE_LIMIT)),
             _DEFAULT_REFERENCE_LIMIT,
         )
-        navigator, cached = _navigator(project)
+        navigator, cached = _navigator(project, lsp=_lsp_enabled(args))
         result = navigator.find_references(name, limit=limit)
         return json.dumps(
             {"success": True, "project": str(project), "cached": cached, **result.wire()},
@@ -109,7 +155,7 @@ def outline_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
         path = str(args.get("path") or "").strip()
         if not path:
             return json.dumps({"success": False, "error": "path is required"})
-        navigator, cached = _navigator(project)
+        navigator, cached = _navigator(project, lsp=False)
         symbols = [symbol.wire() for symbol in navigator.outline(path)]
         return json.dumps(
             {
@@ -132,6 +178,10 @@ _PROJECT = {
 _SYMBOL = {
     "type": "string",
     "description": "Symbol name to look up.",
+}
+_LSP = {
+    "type": "boolean",
+    "description": "Use the running LSP client when available (default true; false forces the static index).",
 }
 
 
@@ -171,8 +221,8 @@ registry.register(
     toolset=TOOLSET,
     schema=_schema(
         "goto_definition",
-        "Find where a symbol is defined (read-only, in-process).",
-        {"project_path": _PROJECT, "symbol": _SYMBOL},
+        "Find where a symbol is defined (read-only; LSP-aware, static fallback).",
+        {"project_path": _PROJECT, "symbol": _SYMBOL, "lsp": _LSP},
         ["project_path", "symbol"],
     ),
     handler=goto_definition_tool,
@@ -186,11 +236,12 @@ registry.register(
     toolset=TOOLSET,
     schema=_schema(
         "find_references",
-        "Find references to a symbol (read-only, in-process).",
+        "Find references to a symbol (read-only; LSP-aware, static fallback).",
         {
             "project_path": _PROJECT,
             "symbol": _SYMBOL,
             "limit": {"type": "integer", "description": "Maximum results (default 200, max 200)."},
+            "lsp": _LSP,
         },
         ["project_path", "symbol"],
     ),
