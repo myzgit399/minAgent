@@ -35,12 +35,13 @@ grok 的 plan mode 是 `xai-grok-shell/src/session/plan_mode.rs` 的 `PlanModeTr
 
 - `/plan [task]` — 进入结构化 plan mode（激活 tracker）并注入写计划 prompt。
   编辑门禁生效：除计划文件外所有写工具/terminal/未知工具被拦截，读探索正常。
-- `/planmode exit` 或 `/planmode approve` — 审批退出，恢复全部编辑权限。
-- `/planmode abandon` — 放弃计划退出。
+- `/planmode exit` 或 `/planmode approve` — 审批退出，恢复全部编辑权限（人已点击，即视为批准）。
+- `/planmode abandon` — 放弃计划并退出 plan mode（grok 的 abandon 同样清除模式）。
 - `/planmode show` — 打印当前计划文件内容。
 - `/planmode status`（或裸 `/planmode`）— 打印模式状态与计划文件路径。
 - 模型也可自行调用 `enter_plan_mode` / `exit_plan_mode` 工具（defer，按需发现），
-  与 grok 里模型自主决定进入 plan mode 的行为一致。
+  与 grok 里模型自主决定进入 plan mode 的行为一致。**模型不能自批**：`exit_plan_mode`
+  默认走人工审批门（`require_approval=true`），拿不到人类答复即 fail-closed 留在 plan mode。
 
 ## 关键语义
 

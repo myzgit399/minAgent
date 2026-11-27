@@ -85,7 +85,7 @@ def test_plan_mode_block_allows_after_approval(home, workspace):
     from agent.tool_executor import _plan_mode_block
 
     _activate(workspace)
-    tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace)})
+    tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace), "require_approval": False})
     assert _plan_mode_block(_agent(), "patch", {"path": str(workspace / "a.py")}) is None
 
 
@@ -176,7 +176,7 @@ def test_turn_reminder_alternates_full_then_sparse(home, workspace):
 def test_turn_reminder_stops_after_exit(home, workspace):
     _activate(workspace)
     assert tpm.plan_turn_reminder("s-core")
-    tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace)})
+    tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace), "require_approval": False})
     assert tpm.plan_turn_reminder("s-core") is None
 
 
@@ -210,3 +210,69 @@ def test_turn_context_clean_when_inactive(home, workspace, monkeypatch):
         messages=[], conversation_history=None,
     )
     assert "Plan mode" not in ctx
+
+
+# ------------------------------------------------------------------------
+# Human approval gate on exit (grok's exit_plan_mode approval UI)
+# ------------------------------------------------------------------------
+def test_model_exit_denied_stays_in_plan_mode(home, workspace, monkeypatch):
+    """A model-initiated exit with no human approval must fail closed."""
+    import tools.approval as approval_mod
+
+    monkeypatch.setattr(
+        approval_mod, "request_tool_approval",
+        lambda *a, **k: {"approved": False, "message": "user said no"},
+    )
+    _activate(workspace)
+    out = tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace)})
+    assert out["success"] is False
+    assert "not been approved" in out["message"] or "not approved" in out["error"]
+    assert tpm.get_plan_tracker("s-core").state.value == "active"
+
+
+def test_model_exit_granted_leaves_plan_mode(home, workspace, monkeypatch):
+    import tools.approval as approval_mod
+
+    seen = {}
+
+    def _approve(tool_name, reason, **kw):
+        seen["tool"] = tool_name
+        seen["reason"] = reason
+        return {"approved": True}
+
+    monkeypatch.setattr(approval_mod, "request_tool_approval", _approve)
+    out_in = _activate(workspace)
+    # Write something into the plan so the approval prompt carries it.
+    from pathlib import Path
+    Path(out_in["plan_file_path"]).write_text("# Plan\n- step one\n", encoding="utf-8")
+    out = tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace)})
+    assert out["success"] is True
+    assert seen["tool"] == "exit_plan_mode"
+    assert "step one" in seen["reason"]
+    assert tpm.get_plan_tracker("s-core").state.value == "inactive"
+
+
+def test_model_exit_fails_closed_when_gate_unavailable(home, workspace, monkeypatch):
+    import tools.approval as approval_mod
+
+    def _boom(*a, **k):
+        raise RuntimeError("no approval transport")
+
+    monkeypatch.setattr(approval_mod, "request_tool_approval", _boom)
+    _activate(workspace)
+    out = tpm.exit_plan_mode({"session_id": "s-core", "outcome": "approved", "cwd": str(workspace)})
+    assert out["success"] is False
+    assert tpm.get_plan_tracker("s-core").state.value == "active"
+
+
+def test_abandon_needs_no_approval(home, workspace, monkeypatch):
+    import tools.approval as approval_mod
+
+    monkeypatch.setattr(
+        approval_mod, "request_tool_approval",
+        lambda *a, **k: pytest.fail("abandon must not ask for approval"),
+    )
+    _activate(workspace)
+    out = tpm.exit_plan_mode({"session_id": "s-core", "outcome": "abandoned", "cwd": str(workspace)})
+    assert out["success"] is False  # abandoned is not an approval
+    assert tpm.get_plan_tracker("s-core").state.value == "inactive"  # but the mode is cleared

@@ -429,14 +429,16 @@ class PlanModeTracker:
     def exit_decision(self, outcome: str) -> str:
         """Apply an ``exit_plan_mode`` outcome.
 
-        Only an explicit ``approved`` exits; ``abandoned`` and every unknown
-        value fail closed and leave the tracker in plan mode.  Returns a short
-        status token: ``"exited"`` / ``"abandoned"`` / ``"fail_closed"``.
+        ``approved`` and ``abandoned`` both leave plan mode (grok clears the mode on
+        both decision paths); only an unknown value fails closed and stays planning.
+        Returns a short status token: ``"exited"`` / ``"abandoned"`` / ``"fail_closed"``.
         """
-        if str(outcome).strip().lower() == "approved":
+        text = str(outcome).strip().lower()
+        if text == "approved":
             self.stage_exit(in_flight=False)
             return "exited"
-        if str(outcome).strip().lower() == "abandoned":
+        if text == "abandoned":
+            self.stage_exit(in_flight=False)
             return "abandoned"
         return "fail_closed"
 
