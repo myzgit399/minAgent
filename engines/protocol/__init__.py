@@ -1,10 +1,9 @@
-"""Wire contract between the Engine Gateway and every engine.
+"""Shared value types for the in-process engineering library.
 
-Modules:
-    models  — Pydantic wire models (task, event, artifact, context, capabilities)
-    states  — the task state machine
-    errors  — error codes and exception hierarchy
-    schema  — the eight-API contract as data
+After the engine process layer was retired, only the data types and state
+machine consumed by the kept library modules remain (see
+``docs/code-engine-session.md``). The HTTP contract/schema moved out with the
+Gateway.
 """
 
 from __future__ import annotations
@@ -44,7 +43,6 @@ from engines.protocol.models import (
     permission_at_least,
     utcnow,
 )
-from engines.protocol.schema import API_CONTRACT, contract_document, routes
 from engines.protocol.states import (
     TERMINAL,
     allowed_from,
@@ -54,7 +52,6 @@ from engines.protocol.states import (
 )
 
 __all__ = [
-    # models
     "Artifact",
     "ArtifactKind",
     "ControlRequest",
@@ -77,13 +74,11 @@ __all__ = [
     "new_id",
     "permission_at_least",
     "utcnow",
-    # states
     "TERMINAL",
     "allowed_from",
     "can_transition",
     "ensure_transition",
     "is_terminal",
-    # errors
     "ArtifactNotFound",
     "EngineError",
     "EngineNotFound",
@@ -93,8 +88,4 @@ __all__ = [
     "EngineUnavailable",
     "InvalidTransition",
     "TaskNotFound",
-    # schema
-    "API_CONTRACT",
-    "contract_document",
-    "routes",
 ]

@@ -1,0 +1,25 @@
+{
+  "description": "Search indexed code symbols by name (read-only, in-process).",
+  "name": "symbol_search",
+  "parameters": {
+    "properties": {
+      "limit": {
+        "description": "Maximum results (default 50, max 200).",
+        "type": "integer"
+      },
+      "project_path": {
+        "description": "Absolute path of the existing project directory.",
+        "type": "string"
+      },
+      "query": {
+        "description": "Substring of the symbol name.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "project_path",
+      "query"
+    ],
+    "type": "object"
+  }
+}

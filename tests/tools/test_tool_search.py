@@ -113,15 +113,16 @@ class TestClassification:
         from tools.tool_search import is_deferrable_tool_name
 
         discover_builtin_tools()
-        assert is_deferrable_tool_name("code_engine") is False
-        assert is_deferrable_tool_name("code_engine_query") is False
+        # The retired engine tools are gone; native tools are direct-call.
+        assert is_deferrable_tool_name("symbol_search") is False
+        assert is_deferrable_tool_name("fuzzy_files") is False
 
-    def test_composed_coding_surface_keeps_the_engine_visible(self):
-        """End-to-end: with the coding toolset selected, the engine survives assembly."""
+    def test_composed_coding_surface_keeps_native_tools_visible(self):
+        """End-to-end: with the coding toolset selected, native tools survive assembly."""
         from model_tools import get_tool_definitions
 
         names = {d["function"]["name"] for d in get_tool_definitions(enabled_toolsets=["coding"], quiet_mode=True)}
-        assert {"code_engine", "code_engine_query"} <= names
+        assert {"symbol_search", "fuzzy_files", "git_status", "run_checks"} <= names
 
     def test_gui_surface_tools_never_defer(self):
         """Session-gated GUI tools stay direct and stay off the global core list."""
@@ -950,12 +951,11 @@ class TestDeferredCallSchemaProbe:
         assert validate_deferred_call_args(name, {"payload": {"anything": True}}) is None
 
 
-def test_hermes_cli_bundle_carries_the_code_engine():
-    """A CLI session is a pairing session; without the tool in its bundle, a routed turn
-    reports `code_engine` as missing and completes by hand."""
+def test_hermes_cli_bundle_carries_native_coding_tools():
+    """A CLI session is a pairing session; it carries the native coding tools."""
     from model_tools import get_tool_definitions
     from toolsets import resolve_toolset
 
-    assert {"code_engine", "code_engine_query"} <= set(resolve_toolset("hermes-cli"))
+    assert {"symbol_search", "fuzzy_files", "git_status", "run_checks"} <= set(resolve_toolset("hermes-cli"))
     names = {d["function"]["name"] for d in get_tool_definitions(enabled_toolsets=["hermes-cli"], quiet_mode=True)}
-    assert {"code_engine", "code_engine_query"} <= names
+    assert {"symbol_search", "fuzzy_files", "git_status", "run_checks"} <= names

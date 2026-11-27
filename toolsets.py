@@ -12,6 +12,9 @@ _HERMES_CORE_TOOLS = [
     "web_search", "web_extract",
     "terminal", "process_manage",
     "read_file", "write_file", "patch", "search_files",
+    # Native coding tools (enMinAgent): high-frequency, never deferred.
+    "symbol_search", "goto_definition", "find_references", "outline",
+    "fuzzy_files", "git_status", "run_checks",
     "vision_analyze", "image_generate",
     "skills_list", "skill_view", "skill_manage",
     "browser_exec",  # THE browser: Python over CDP (browser-harness)
@@ -62,11 +65,14 @@ def _core_without(*excluded, kanban=True):
 # tts, image_gen, cron, kanban and computer-use.
 _CODING_TOOLS = _core_without("image_generate", "text_to_speech", "cronjob_manage", "computer_use", kanban=False)
 
-# The Code Engine is a coding-posture capability: analysis → plan → gated edits →
-# build/test → diff, plus read-only symbol navigation. It is already reachable
-# through `terminal`, but as a first-class tool it gives the session a single
-# reviewable artifact instead of a hundred ad-hoc file writes.
-_CODING_TOOLS = _CODING_TOOLS + ["code_engine", "code_engine_query"]
+# Native coding capabilities (formerly the Code Engine process layer): symbol
+# navigation, path fuzzy search, git status and check execution. These are
+# ordinary in-process tools and ride every coding posture.
+_CODING_NATIVE_TOOLS = [
+    "symbol_search", "goto_definition", "find_references", "outline",
+    "fuzzy_files", "git_status", "run_checks",
+]
+_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS
 
 # Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
 # config: another surface lacking them made no configuration choice.
@@ -179,6 +185,13 @@ TOOLSETS = {
     # `desktop_ui` is folded in separately by the GUI gateway for desktop sessions.
     # posture=True: per-session posture, never auto-recovered into platform tool
     # config (see the non-configurable-toolset recovery loop in hermes_cli/tools_config.py).
+    "coding_native": _ts(
+        "Native coding tools: symbol navigation (symbol_search / goto_definition / "
+        "find_references / outline), path fuzzy search (fuzzy_files), git status, "
+        "and check execution (run_checks). Discovery toolset for the in-process "
+        "replacement of the retired Code Engine.",
+        _CODING_NATIVE_TOOLS,
+    ),
     "coding": _ts(
         "Coding-focused toolset: files, terminal, search, web docs, skills, todo, "
         "delegate, vision, browser",
@@ -201,10 +214,7 @@ TOOLSETS = {
     ),
     "hermes-cli": _bundle(
         "Full interactive CLI toolset - all default tools plus cronjob management",
-        # A CLI session is a pairing session: it needs the Code Engine's reviewable
-        # diff and symbol navigation as much as the coding posture does. Its absence
-        # here is what made a routed turn report "no code_engine in this toolset".
-        ["code_engine", "code_engine_query"],
+        _CODING_NATIVE_TOOLS,
     ),
 
     # Mirrors hermes-cli; `hermes tools` platform config filters it down and
