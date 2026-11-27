@@ -1969,6 +1969,8 @@ DEFAULT_CONFIG = {
                 "set_theme", "read_terminal", "read_window_below", "focus_pane",
                 # Native worktree management: discovery-only (enMinAgent), loaded on demand.
                 "worktree_create", "worktree_list", "worktree_remove", "worktree_gc", "worktree_usage",
+                # Structured diff review: discovery-only (enMinAgent).
+                "structured_diff",
             ],
         },
         # Remote connector discovery/lifecycle through the Nous tool gateway.
