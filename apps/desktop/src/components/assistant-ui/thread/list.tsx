@@ -18,6 +18,7 @@ import {
 import { type GetTargetScrollTop, useStickToBottom } from 'use-stick-to-bottom'
 
 import { useComposerSurfaceId } from '@/app/chat/composer/scope'
+import { InlineBrowserPads } from '@/app/chat/inline-browser-pad'
 import { usePaneLifecycle, usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { useI18n } from '@/i18n'
 import { messagePaintWeight } from '@/lib/render-weight'
@@ -1653,6 +1654,9 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
             rows
           )}
           <PendingApprovalStack />
+          {/* Browser pads the user opened from the composer live in the
+              transcript, under the messages they were reading. */}
+          {!renderEmpty && <InlineBrowserPads sessionKey={sessionKey} />}
           {!renderEmpty && loadingIndicator}
           {!renderEmpty && clampToComposer && (
             <div

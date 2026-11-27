@@ -96,6 +96,33 @@ class TestClassification:
         for name in BRIDGE_TOOL_NAMES:
             assert not is_deferrable_tool_name(name)
 
+    def test_code_engine_never_defers(self):
+        """Deferring the Coding Engine deletes the route.
+
+        The coding brief appends its "run it through `code_engine`" paragraph only when
+        ``"code_engine" in valid_tool_names``. Deferring the tool drops it from that list,
+        so the model never learns the engine exists and every engineering task silently
+        falls back to direct ``patch`` / ``write_file`` — the engine path stays unreachable
+        no matter how well the router classifies the turn.
+
+        Registration is required first: an unregistered name resolves to ``toolset=None``
+        and the deferral predicate returns False for the wrong reason, which would let this
+        test pass while the real bug stands.
+        """
+        from tools.registry import discover_builtin_tools
+        from tools.tool_search import is_deferrable_tool_name
+
+        discover_builtin_tools()
+        assert is_deferrable_tool_name("code_engine") is False
+        assert is_deferrable_tool_name("code_engine_query") is False
+
+    def test_composed_coding_surface_keeps_the_engine_visible(self):
+        """End-to-end: with the coding toolset selected, the engine survives assembly."""
+        from model_tools import get_tool_definitions
+
+        names = {d["function"]["name"] for d in get_tool_definitions(enabled_toolsets=["coding"], quiet_mode=True)}
+        assert {"code_engine", "code_engine_query"} <= names
+
     def test_gui_surface_tools_never_defer(self):
         """Session-gated GUI tools stay direct and stay off the global core list."""
         from tools.registry import discover_builtin_tools, registry
@@ -921,3 +948,14 @@ class TestDeferredCallSchemaProbe:
         }, calls)
 
         assert validate_deferred_call_args(name, {"payload": {"anything": True}}) is None
+
+
+def test_hermes_cli_bundle_carries_the_code_engine():
+    """A CLI session is a pairing session; without the tool in its bundle, a routed turn
+    reports `code_engine` as missing and completes by hand."""
+    from model_tools import get_tool_definitions
+    from toolsets import resolve_toolset
+
+    assert {"code_engine", "code_engine_query"} <= set(resolve_toolset("hermes-cli"))
+    names = {d["function"]["name"] for d in get_tool_definitions(enabled_toolsets=["hermes-cli"], quiet_mode=True)}
+    assert {"code_engine", "code_engine_query"} <= names

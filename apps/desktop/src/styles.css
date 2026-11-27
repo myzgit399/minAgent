@@ -4335,6 +4335,8 @@ html[data-hermes-desktop-host='browser'] [data-slot='sidebar-container'] {
 .xgrok-model-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 10px; background: transparent; border: none; color: #ddd; font-family: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .xgrok-model-select:disabled { opacity: .45; cursor: not-allowed; }
 .xgrok-model-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xgrok-model-multiplier { flex: 0 0 auto; border-radius: 3px; padding: 0 4px; background: rgb(14 165 233 / 15%); color: #0284c7; font: 600 10px/1.5 var(--mono-font, monospace); font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { .xgrok-model-multiplier { color: #7dd3fc; } }
 .xgrok-model-id { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6f6f6f; font-size: 10px; }
 .xgrok-model-proxy { flex: 0 0 auto; margin-right: 8px; padding: 3px 6px; background: transparent; border: 1px solid transparent; border-radius: 5px; color: #6f6f6f; cursor: pointer; }
 .xgrok-model-proxy:hover { border-color: #4a4a4a; color: #ccc; }

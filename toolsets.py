@@ -62,6 +62,12 @@ def _core_without(*excluded, kanban=True):
 # tts, image_gen, cron, kanban and computer-use.
 _CODING_TOOLS = _core_without("image_generate", "text_to_speech", "cronjob_manage", "computer_use", kanban=False)
 
+# The Code Engine is a coding-posture capability: analysis → plan → gated edits →
+# build/test → diff, plus read-only symbol navigation. It is already reachable
+# through `terminal`, but as a first-class tool it gives the session a single
+# reviewable artifact instead of a hundred ad-hoc file writes.
+_CODING_TOOLS = _CODING_TOOLS + ["code_engine", "code_engine_query"]
+
 # Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
 # config: another surface lacking them made no configuration choice.
 CLIENT_SURFACE_TOOLSETS = frozenset({"project", "desktop_ui", "catalog"})
@@ -193,7 +199,13 @@ TOOLSETS = {
         "interactive UI tools like clarify or send_message)",
         _core_without("text_to_speech", "clarify", "computer_use", kanban=False),
     ),
-    "hermes-cli": _bundle("Full interactive CLI toolset - all default tools plus cronjob management"),
+    "hermes-cli": _bundle(
+        "Full interactive CLI toolset - all default tools plus cronjob management",
+        # A CLI session is a pairing session: it needs the Code Engine's reviewable
+        # diff and symbol navigation as much as the coding posture does. Its absence
+        # here is what made a routed turn report "no code_engine in this toolset".
+        ["code_engine", "code_engine_query"],
+    ),
 
     # Mirrors hermes-cli; `hermes tools` platform config filters it down and
     # _get_platform_tools() drops _DEFAULT_OFF_TOOLSETS unless user-enabled.

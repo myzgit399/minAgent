@@ -5457,6 +5457,7 @@ export const deOverrides = {
     providerCredentialRequired:
       'Fügen Sie Anmeldedaten für einen Anbieter hinzu, bevor Sie Ihre erste Nachricht senden.',
     emptySlashCommand: 'leerer Slash-Befehl',
+    browserPadProxyMissing: 'Kein Proxy konfiguriert — lege in den Einstellungen einen Modell-Proxy fest und versuche -p erneut',
     desktopCommands: 'Desktop-Befehle',
     skillCommandsAvailable: count => `${count} Fähigkeitsbefehle verfügbar.`,
     warningLine: message => `Warnung: ${message}`,

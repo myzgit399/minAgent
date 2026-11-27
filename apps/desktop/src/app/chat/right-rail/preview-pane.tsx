@@ -330,17 +330,46 @@ export function PreviewPane({
   const configuredProxy = (config as { model_proxy?: { url?: unknown } } | null)?.model_proxy?.url
   const proxyUrl = typeof configuredProxy === 'string' ? configuredProxy.trim() : ''
   const previewPartition = previewPartitionForTab(sessionId, tabId, proxyEnabled)
+  // A proxied tab must not start loading before its partition carries the proxy
+  // rules: the guest begins its first request the moment it is attached, and a
+  // request that raced the session-level rules would exit the machine directly —
+  // exactly what the user asked the proxy to prevent. Gate the guest on the
+  // applied partition (never on a state flag alone, so a toggle to a new
+  // partition re-gates instead of rebuilding against stale rules).
+  const [proxiedPartition, setProxiedPartition] = useState<null | string>(null)
+  const proxyPending = Boolean(tabId && proxyEnabled && hostHas('webviewPreview') && proxiedPartition !== previewPartition)
 
   useEffect(() => {
     if (!tabId || !hostHas('webviewPreview')) {
       return
     }
 
-    void window.hermesDesktop?.setPreviewTabProxy?.({
-      partition: previewPartition,
-      enabled: proxyEnabled,
-      proxyUrl
-    })?.catch(err => notifyError(err, copy.proxyFailed ?? 'Failed to set browser proxy'))
+    if (!proxyEnabled) {
+      setProxiedPartition(null)
+    }
+
+    let active = true
+
+    void window.hermesDesktop
+      ?.setPreviewTabProxy?.({ enabled: proxyEnabled, partition: previewPartition, proxyUrl })
+      ?.then(() => {
+        if (active && proxyEnabled) {
+          setProxiedPartition(previewPartition)
+        }
+      })
+      ?.catch(err => {
+        notifyError(err, copy.proxyFailed ?? 'Failed to set browser proxy')
+
+        // Rules could not be applied: still mount the page (a blank pane hides
+        // the failure) — the notification above is the user's way to fix it.
+        if (active) {
+          setProxiedPartition(previewPartition)
+        }
+      })
+
+    return () => {
+      active = false
+    }
   }, [copy.proxyFailed, previewPartition, proxyEnabled, proxyUrl, tabId])
 
   // The console store belongs to the TAB, not this render: the toggles live on
@@ -1153,6 +1182,13 @@ export function PreviewPane({
       return
     }
 
+    // A proxied tab waits for its partition's rules (see `proxyPending`): the
+    // guest's very first request must not leave the machine directly. The
+    // effect re-runs the moment they are applied.
+    if (proxyPending) {
+      return
+    }
+
     const initialUrl = targetUrlRef.current
     host.replaceChildren()
     navigationRef.current = null
@@ -1461,7 +1497,7 @@ export function PreviewPane({
     }
   }, [
     appendConsoleEntry, consoleState, copy, isRemoteHtml, isWebPreview, noteGuestReady,
-    previewPartition, proxyEnabled, tabId, target.kind
+    previewPartition, proxyEnabled, proxyPending, tabId, target.kind
   ])
 
   // Steers the LIVE guest when the session opens a new URL (#120265): loadURL

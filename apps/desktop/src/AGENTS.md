@@ -54,6 +54,14 @@ as CLI, dropping launch options, or falling back to an independent local serve o
   (`/skin`, `/help`, `/new`, ...) locally or via `commands.catalog`; everything else `slash.exec` →
   `command.dispatch` fallback; a skill command resolves to `{type: "skill", message}` and is
   submitted as a normal prompt.
+- **Browser-pad addresses** (`/example.com:8080`, `/192.168.0.1:80 -p`, `/https://example.com/x`):
+  `src/lib/browser-pad.ts` parses the invocation BEFORE any command lookup, and `runSlash` opens it
+  with `openBrowserPadTab` — a full in-app Browser tab (real Chromium guest: JS, forms, cookies,
+  history) docked beside the chat. `-p`/`--proxy` routes that tab through the profile's configured
+  `model_proxy.url`; with no proxy configured the invocation refuses instead of going direct. A single
+  bare label (`/help`, `/usr/local`) is never an address. `isSlashCommandText` accepts these
+  invocations too, so a URL with a path still rides the slash path (busy-immediate, attachment
+  refusal) instead of being sent as a prompt.
 
 **Rule:** palette curation hides noise (terminal-only / messaging-only built-ins), NEVER
 user-activated extensions. If you tighten `desktop-slash-commands.ts`, keep

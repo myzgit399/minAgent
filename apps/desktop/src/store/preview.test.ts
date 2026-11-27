@@ -28,6 +28,7 @@ import {
   newBrowserTab,
   noteBrowserPage,
   openBrowserLinkInNewTab,
+  openBrowserPadTab,
   openPreview,
   previewTabId,
   previewTabIdsVisibleTo,
@@ -972,6 +973,39 @@ describe('preview session scoping (#73890)', () => {
     const created = openBrowserLinkInNewTab('https://example.com/doc', 'url:missing')
 
     expect($previewTabs.get().at(-1)?.id).toBe(created)
+  })
+
+  it('a link clicked inside a proxied tab opens as a proxied tab too', () => {
+    const source = openBrowserPadTab('http://example.com', true)
+    const created = openBrowserLinkInNewTab('https://example.com/doc', source)
+
+    expect(created).not.toBeNull()
+    expect($previewTabs.get().find(tab => tab.id === created)?.proxy).toBe(true)
+  })
+
+  it('a link clicked inside a direct tab stays direct', () => {
+    const source = openBrowserPadTab('http://example.com')
+    const created = openBrowserLinkInNewTab('https://example.com/doc', source)
+
+    expect($previewTabs.get().find(tab => tab.id === created)?.proxy).toBeUndefined()
+  })
+
+  it('opens a browser-pad address as a new tab, proxied when asked', () => {
+    openPreview(urlTarget('https://news.ycombinator.com'))
+
+    const direct = openBrowserPadTab('http://example.com:8080')
+    const proxied = openBrowserPadTab('http://192.168.0.102:2888', true)
+
+    const tabs = $previewTabs.get()
+
+    expect(tabs.at(-2)?.id).toBe(direct)
+    expect(tabs.at(-2)?.proxy).toBeUndefined()
+    // The address is the tab's own document: a pad never re-targets the page
+    // the user was reading.
+    expect(tabs.at(-2)?.target).toMatchObject({ kind: 'url', url: 'http://example.com:8080' })
+    expect(tabs.at(-1)?.id).toBe(proxied)
+    expect(tabs.at(-1)?.proxy).toBe(true)
+    expect($rightRailActiveTabId.get()).toBe(proxied)
   })
 
   it('migrates legacy unscoped tabs to pinned and keeps their ids', () => {

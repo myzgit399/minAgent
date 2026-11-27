@@ -1731,8 +1731,24 @@ def _static_catalog(normalized: str, fetcher: Any) -> list[str]:
 
 
 def provider_model_ids(provider: Optional[str], *, force_refresh: bool = False) -> list[str]:
-    """Best known model catalog for a provider: per-provider live fetchers, then the generic profile
-    fetch, then the static list (merged with models.dev for ``_MODELS_DEV_PREFERRED`` providers)."""
+    """Best known model catalog for a provider: static config only by default.
+
+    minAgent and its embedded Grok Build both read model lists from
+    ``config.yaml`` (maintained by the ``Refresh-LLMs`` skill); neither
+    actively probes a provider.  ``force_refresh`` is a no-op in static mode.
+    Set ``model_catalog.static_only: false`` to restore the legacy live
+    discovery path for debugging.
+    """
+    from hermes_cli.model_catalog_static_config import static_only
+
+    if static_only():
+        from hermes_cli.model_catalog_static_config import configured_provider_models
+        return _chat_catalog_rows(configured_provider_models(provider))
+    return _provider_model_ids_live(provider, force_refresh=force_refresh)
+
+
+def _provider_model_ids_live(provider: Optional[str], *, force_refresh: bool = False) -> list[str]:
+    """Legacy live catalog path (only used when ``static_only: false``)."""
     requested = str(provider or "").strip().lower()
     if requested == "ollama":
         return _ollama_local_catalog(force_refresh)
@@ -2012,7 +2028,16 @@ def cached_provider_model_ids(
     ``non_blocking`` marks the GUI read path (``model.options``): it NEVER waits on a provider probe.
     A same-credentials row of any age is served as-is and a daemon thread warms the next open; a
     cold/mismatched row returns ``[]`` so the caller keeps its curated list. One degraded provider
-    (hanging or timing-out ``/v1/models``) therefore delays nothing but itself (#114215)."""
+    (hanging or timing-out ``/v1/models``) therefore delays nothing but itself (#114215).
+
+    In static mode (the default) this is a pure config read: no cache, no SWR
+    thread, no network.  The ``Refresh-LLMs`` skill owns all model-list writes.
+    """
+    from hermes_cli.model_catalog_static_config import static_only
+    if static_only():
+        from hermes_cli.model_catalog_static_config import configured_provider_models
+        return _chat_catalog_rows(configured_provider_models(provider))
+
     normalized = _normalized_cache_slug(provider)
     if not normalized:
         return []

@@ -25,6 +25,7 @@ import { NEW_SESSION_TITLE, sessionTitle } from '@/lib/chat-runtime'
 import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
+import { $activeChatKey } from '@/store/browser-pads'
 import { migrateSessionDraft } from '@/store/composer'
 import { migrateQueuedPrompts, parkQueuedPrompts } from '@/store/composer-queue'
 import { $introSplash } from '@/store/intro-splash'
@@ -691,6 +692,12 @@ const ChatViewContent = memo(function ChatViewContent({
   })
 
   const threadKey = selectedSessionId || activeSessionId || (isRoutedSessionView ? location.pathname : 'new')
+
+  // The transcript renders inline browser pads for this key; the composer opens
+  // them against the SAME key so a pad lands in the chat on screen.
+  useEffect(() => {
+    $activeChatKey.set(threadKey)
+  }, [threadKey])
 
   const chatBarState = useChatBarState({
     activeGatewayProfile,

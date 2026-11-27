@@ -255,15 +255,26 @@ def apply_multipliers(
     * ``model_multipliers`` — ``{model_id: float}``
     * ``model_multiplier_labels`` — ``{model_id: "0.6X"}``
 
-    Existing ``token_multipliers`` / ``price_multipliers`` from
-    ``hermes_cli.inventory`` are reused when present; this module fills the
-    gaps (notably CodeBuddy) and merges everything under one key so every
-    surface has a single field to render.
+    MiniAgent and Grok Build are static-catalog consumers: multipliers come
+    ONLY from ``model_multipliers`` in config.yaml (written by the
+    ``Refresh-LLMs`` skill).  Provider/registry discovery is never run from a
+    picker, so no CodeBuddy sqlite read, no models.dev registry and no WPS
+    HTTP probe happens here.  ``cached_only`` is kept for signature parity.
     """
-    overrides = _cached("config", config_multipliers)
-    codebuddy = codebuddy_multipliers()
-    dashscope = dashscope_multipliers()
-    wps = wps_lingxi_multipliers()
+    try:
+        from hermes_cli.model_catalog_static_config import static_only
+        offline = static_only()
+    except Exception:
+        offline = True
+
+    if offline:
+        overrides = config_multipliers()
+        codebuddy = dashscope = wps = {}
+    else:
+        overrides = _cached("config", config_multipliers)
+        codebuddy = codebuddy_multipliers()
+        dashscope = dashscope_multipliers()
+        wps = wps_lingxi_multipliers()
 
     annotated: list[dict] = []
     for row in rows:
@@ -311,17 +322,28 @@ def all_labels() -> dict[str, str]:
     """Flat ``{bare_model_id: "0.6X"}`` across every discovered source.
 
     For surfaces that know only the model id (the terminal model picker and
-    the CLI status bar), which do not have a provider row to consult. Explicit
-    config overrides win; then CodeBuddy, then Qwen/DashScope (which can be
-    large, so it is merged first).
+    the CLI status bar), which do not have a provider row to consult. Static
+    mode (the default) reads only ``model_multipliers`` in config.yaml; the
+    discovery sources are used only when ``model_catalog.static_only: false``.
     """
-    merged: dict[str, float] = {}
-    merged.update(_cached("dashscope", _discover_dashscope))
-    merged.update(wps_lingxi_multipliers())
-    merged.update(codebuddy_multipliers())
-    overrides = _cached("config", config_multipliers)
+    try:
+        from hermes_cli.model_catalog_static_config import static_only
+        offline = static_only()
+    except Exception:
+        offline = True
+    if offline:
+        overrides = config_multipliers()
+        merged: dict[str, float] = {}
+    else:
+        merged: dict[str, float] = {}
+        merged.update(_cached("dashscope", _discover_dashscope))
+        merged.update(wps_lingxi_multipliers())
+        merged.update(codebuddy_multipliers())
+        overrides = _cached("config", config_multipliers)
     for key, value in overrides.items():
-        merged[key.split(":", 1)[-1]] = value
+        # ``custom:codebuddy::glm-5.4`` → ``glm-5.4`` (rsplit, not split:
+        # split(…, 1) keeps the *provider* half of a qualified id).
+        merged[key.rsplit(":", 1)[-1].rsplit("::", 1)[-1]] = value
     return {mid: format_multiplier(value) for mid, value in merged.items() if value > 0}
 
 

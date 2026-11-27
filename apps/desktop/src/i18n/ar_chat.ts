@@ -393,6 +393,7 @@ export const arChat = {
     promptFailed: 'فشل إرسال الرسالة',
     providerCredentialRequired: 'مطلوب اعتماد المزود',
     emptySlashCommand: 'أمر slash فارغ',
+    browserPadProxyMissing: 'لم يتم تكوين وكيل — اضبط وكيل النموذج في الإعدادات ثم أعد المحاولة باستخدام -p',
     slashCommandIgnoredTitle: 'لم يتم إرسال الأمر',
     slashCommandIgnoredBody: 'لا يمكن دمج أوامر slash مع المرفقات. أزل المرفق أو أرسل الأمر بشكل منفصل.',
     desktopCommands: 'أوامر سطح المكتب',

@@ -14,13 +14,15 @@ vi.mock('@/app/right-sidebar/terminal/terminals', () => ({
 }))
 
 vi.mock('@/components/pane-shell/tree/store', () => ({
-  // preview.ts stamps explicit opens against the focused tree group.
+  // preview.ts stamps explicit opens against the focused tree group, and fronts
+  // the opened pane once the mirror has created it.
   $activeTreeGroup: atom(null),
   $collapsedTreeSides: atom(new Set()),
   $hiddenTreePanes: atom(new Set()),
   $layoutTree: atom(null),
   closeFocusedSessionTab: () => closeFocusedSessionTab(),
-  closeFocusedToolTab: () => closeFocusedToolTab()
+  closeFocusedToolTab: () => closeFocusedToolTab(),
+  revealTreePane: () => undefined
 }))
 
 vi.mock('@/store/session-states', () => ({

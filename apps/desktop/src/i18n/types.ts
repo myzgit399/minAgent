@@ -4246,6 +4246,7 @@ export interface Translations extends NoticeTranslations {
     promptFailed: string
     providerCredentialRequired: string
     emptySlashCommand: string
+    browserPadProxyMissing: string
     slashCommandIgnoredTitle: string
     slashCommandIgnoredBody: string
     desktopCommands: string

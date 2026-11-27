@@ -458,6 +458,19 @@ def _isolate_hermes_home(_hermetic_environment):
 
 
 @pytest.fixture(autouse=True)
+def _live_model_catalog_by_default(monkeypatch):
+    """Existing suites exercise the *live* provider-discovery path.
+
+    The shipped default is a static catalog (``model_catalog.static_only``),
+    which the pickers read from ``config.yaml``; the discovery code is still
+    there behind the switch, and hundreds of tests pin its behaviour. Opt this
+    suite out so those keep their live semantics, and let
+    ``tests/hermes_cli/test_static_model_catalog.py`` opt back in.
+    """
+    monkeypatch.setenv("HERMES_MODEL_CATALOG_STATIC_ONLY", "0")
+
+
+@pytest.fixture(autouse=True)
 def _reset_foreground_exit_fence():
     """A test that drives a hard-exit path raises the one-way foreground-spawn fence; lower it after."""
     yield

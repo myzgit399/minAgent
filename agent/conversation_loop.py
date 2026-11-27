@@ -1838,6 +1838,30 @@ def run_conversation(
 
     # Steer / redirect / interrupt set this mid-turn; the result reports whether the turn ran untouched.
     agent._turn_user_intervened = False
+    # Route by task nature (minAgent understands and routes; the engine only
+    # executes). Engineering work warms the Code Engine now; everything else —
+    # and any engine failure — falls back to minAgent's own tools. Non-blocking
+    # and fail-soft (see routing.dispatch).
+    from routing.dispatch import route_turn as _route_turn
+    from routing.dispatch import session_note as _session_note
+
+    agent._turn_route = _route_turn(user_message, resolve_agent_cwd())
+    # The router is a stateless lexical function; the session is not.  Latch the coding
+    # posture the first time a turn is engineering, so a short follow-up ("依然没有出现")
+    # inherits context instead of being re-classified as a fragment.  The note is one-shot
+    # (consumed by turn_context.consume_code_engine_route_note), so a stale verdict cannot
+    # replay into a later turn.
+    if str((agent._turn_route or {}).get("category") or "") == "software_engineering":
+        agent._coding_session = True
+    # Never name a tool this session does not load.  `valid_tool_names` is the resolved
+    # surface; ``None`` means "not yet known" and keeps the historical include, matching
+    # how the coding brief gates on the same list.
+    _surface = getattr(agent, "valid_tool_names", None)
+    agent._code_engine_route_note = _session_note(
+        agent._turn_route if isinstance(agent._turn_route, dict) else {},
+        latched=bool(getattr(agent, "_coding_session", False)),
+        engine_available=_surface is None or "code_engine" in _surface,
+    )
     # Images attached natively to this user turn stay visible to vision_analyze for the turn, so
     # it does not embed the same pixels a second time into the same request (#76411).
     with native_turn_images(user_message):

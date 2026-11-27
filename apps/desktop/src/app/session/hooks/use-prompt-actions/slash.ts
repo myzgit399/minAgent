@@ -3,11 +3,13 @@ import { mergeUsage, parseCommandDispatch, parseSlashCommand, randomUuid } from 
 import { type MutableRefObject, useCallback, useRef } from 'react'
 
 import { mergeOlderTranscriptPage } from '@/app/chat/transcript-backfill'
+import { hermesConfigKey } from '@/app/hooks/use-config-record'
 import { prepareDefaultNewSession } from '@/app/session/new-session-route'
 import { invalidateContextBreakdown } from '@/app/shell/hooks/use-context-breakdown'
 import { getProfiles } from '@/hermes'
 import type { Translations } from '@/i18n'
 import { translateNow } from '@/i18n/runtime'
+import { type BrowserPadCommand, parseBrowserPadCommand } from '@/lib/browser-pad'
 import { type ChatMessage, toChatMessages } from '@/lib/chat-messages'
 import { sessionTitle } from '@/lib/chat-runtime'
 import {
@@ -22,8 +24,11 @@ import {
 } from '@/lib/desktop-slash-commands'
 import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
+import { queryClient } from '@/lib/query-client'
 import { applyReasoningSlashResult, reasoningSlashParams } from '@/lib/reasoning-slash'
 import { setSessionYolo } from '@/lib/yolo-session'
+import { recordBrowserAddress } from '@/store/browser-address-history'
+import { $activeChatKey, openInlineBrowserPad } from '@/store/browser-pads'
 import { openCommandPalettePage } from '@/store/command-palette'
 import { markCompressDeferred } from '@/store/compaction'
 import { $composerAttachments, setComposerDraft } from '@/store/composer'
@@ -31,6 +36,7 @@ import { applyGoalStatusText } from '@/store/goals'
 import { dismissNotification, notify, notifyError } from '@/store/notifications'
 import { setPetScale } from '@/store/pet-gallery'
 import { $petGenInput, openPetGenerate } from '@/store/pet-generate'
+import { openBrowserPadTab } from '@/store/preview'
 import {
   $activeGatewayProfile,
   $newChatProfile,
@@ -188,6 +194,15 @@ const BUSY_KICKOFF_TEXT = {
   queued: 'session busy — message queued to send when the current turn finishes',
   busy: 'session busy — stop the current reply first (Stop button or Esc), then send this command'
 } as const
+
+/** The proxy a `-p` browser pad routes through: the profile's configured model
+ *  proxy (Settings → model_proxy.url), the same value the Browser bar's
+ *  per-tab proxy toggle applies. Empty when none is configured. */
+function configuredBrowserProxy(): string {
+  const configured = queryClient.getQueryData<{ model_proxy?: { url?: unknown } }>(hermesConfigKey())?.model_proxy?.url
+
+  return typeof configured === 'string' ? configured.trim() : ''
+}
 
 export function useSlashCommand(deps: SlashCommandDeps) {
   const {
@@ -1440,11 +1455,46 @@ export function useSlashCommand(deps: SlashCommandDeps) {
         await resumeStoredSession(match.id)
       }
 
+      /** Open a browser-pad address (`/example.com:8080 [-p] [-n]`).
+       *
+       *  DEFAULT: a pad INSIDE the conversation, beside the messages.
+       *  `-n`: the same page in a new Browser tab instead.
+       *  `-p`: route the pad through the profile's configured proxy; a `-p`
+       *  with nothing configured refuses instead of silently going direct,
+       *  since going around the proxy is exactly what the user asked not to do. */
+      function openBrowserPad(pad: BrowserPadCommand): void {
+        if (pad.proxy && !configuredBrowserProxy()) {
+          notify({ kind: 'error', title: copy.browserPadProxyMissing, message: pad.url })
+
+          return
+        }
+
+        recordBrowserAddress(pad.url)
+
+        if (pad.newTab) {
+          openBrowserPadTab(pad.url, pad.proxy)
+
+          return
+        }
+
+        openInlineBrowserPad(pad.url, { chatKey: $activeChatKey.get(), proxy: pad.proxy })
+      }
+
       // The whole dispatcher: resolve the command's desktop surface, then act on
       // its kind. No per-command ladder — behavior lives in the registry.
       async function runSlash(commandText: string, sessionHint?: string, recordInput = true): Promise<void> {
         const command = commandText.trim()
         const { name, arg } = parseSlashCommand(command)
+
+        // A bare address is a browser pad, not a command: `/example.com:8080`
+        // opens the site instead of failing as an unknown slash command.
+        const browserPad = parseBrowserPadCommand(command)
+
+        if (browserPad) {
+          openBrowserPad(browserPad)
+
+          return
+        }
 
         if (!name) {
           // The composer draft was already cleared on submit, and slash input

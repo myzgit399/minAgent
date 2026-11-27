@@ -154,11 +154,15 @@ export function readHermesModelSpecs(): HermesModelSpec[] {
       const keyEnv = String(cfg?.key_env ?? '').trim()
       const apiKey =
         String(cfg?.api_key ?? '').trim() || (keyEnv ? String(process.env[keyEnv] ?? '').trim() : '')
-      const listed = Array.isArray(cfg?.models)
-        ? (cfg?.models as unknown[]).filter((m): m is string => typeof m === 'string' && Boolean(m.trim()))
-        : []
+      const listed = cfg?.models
+      let ids: string[] = []
+      if (Array.isArray(listed)) {
+        ids = listed.filter((m): m is string => typeof m === 'string' && Boolean(m.trim()))
+      } else if (listed && typeof listed === 'object') {
+        ids = Object.keys(listed as object).filter(m => m.trim())
+      }
       const fallback = String(cfg?.default_model ?? '').trim()
-      const ids = listed.length ? listed : fallback ? [fallback] : []
+      if (!ids.length && fallback) ids = [fallback]
       for (const id of ids) specs.push({ id, provider, baseUrl, apiKey })
     }
     return specs
