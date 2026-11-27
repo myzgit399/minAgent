@@ -1309,11 +1309,59 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin):
         self._queue_prompt_turn(build_learn_prompt(user_request), "/learn", _t("learn.from_description" if user_request else "learn.from_conversation"))
 
     def _handle_plan_command(self, cmd: str):
-        """Handle /plan — write a markdown implementation plan, no execution. The live agent
-        inspects the workspace read-only and saves the plan under ``.hermes/plans/``."""
+        """Handle /plan — enter structured plan mode and write an implementation plan.
+
+        The live agent inspects the workspace read-only and saves the plan under
+        ``.hermes/plans/``.  Entering the native plan-mode tracker activates the
+        plugin's hard edit gate (only the plan file is writable) for the rest of
+        the session; use ``/planmode exit|approve|abandon`` to leave the mode.
+        """
         from agent.plan_prompt import build_plan_prompt
         task = _command_arg(cmd)  # optional — empty infers the task from conversation context
+        try:
+            from agent.plan_mode_commands import activate_for_session
+            state = activate_for_session(
+                getattr(self, "session_id", "") or "default", task=task
+            )
+            if state.get("success"):
+                __import__("cli")._cli_visible_print(
+                    f"\n  Plan mode active — only the plan file is editable. "
+                    f"Use /planmode approve or /planmode abandon to exit."
+                )
+        except Exception:
+            pass  # the overlay is best-effort; the prompt still works
         self._queue_prompt_turn(build_plan_prompt(task), "/plan", _t("plan.planning", task=_ellipsize(task, 80)) if task else _t("plan.from_conversation"))
+
+    def _handle_planmode_command(self, cmd: str):
+        """Handle /planmode — manage the active structured plan mode.
+
+        Subcommands: ``exit``/``approve``/``abandon`` (leave the mode), ``show``
+        (print the plan file), ``status`` (print the current state).  Bare
+        ``/planmode`` behaves like ``status``.
+        """
+        from agent.plan_mode_commands import exit_for_session, plan_status, show_plan
+        parts = (cmd or "").split()
+        action = parts[0].lower() if parts else "status"
+        sid = getattr(self, "session_id", "") or "default"
+        if action in ("exit", "approve", "abandon"):
+            outcome = "abandoned" if action == "abandon" else "approved"
+            result = exit_for_session(sid, outcome=outcome)
+            __import__("cli")._cli_visible_print(
+                f"\n  Plan mode {'exited' if result.get('success') else 'still active'}: "
+                f"{result.get('message') or result.get('state', '')}"
+            )
+            return
+        if action == "show":
+            body = show_plan(sid)
+            __import__("cli")._cli_visible_print(
+                "\n" + (body.strip() or "(no plan written yet)")
+            )
+            return
+        status = plan_status(sid)
+        __import__("cli")._cli_visible_print(
+            f"\n  Plan mode: {status.get('state', 'inactive')}"
+            + (f" — {status.get('plan_file_path')}" if status.get("plan_file_path") else "")
+        )
 
     def _handle_init_command(self, cmd: str):
         """Handle /init — generate or update AGENTS.md from a project scan performed by the

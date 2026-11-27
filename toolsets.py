@@ -87,7 +87,11 @@ _GROK_COMPAT_TOOLS = [
 _WORKTREE_TOOLS = [
     "worktree_create", "worktree_list", "worktree_remove", "worktree_gc", "worktree_usage",
 ]
-_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS + _DIFFVIEW_TOOLS + _GROK_COMPAT_TOOLS
+# Structured Plan Mode (native port of grok build's enter/exit plan-mode tools).
+# Model-callable so the agent can enter plan mode on its own; discovery-only (defer)
+# so the two schemas do not inflate every request.
+_PLAN_MODE_TOOLS = ["enter_plan_mode", "exit_plan_mode"]
+_CODING_TOOLS = _CODING_TOOLS + _CODING_NATIVE_TOOLS + _WORKTREE_TOOLS + _DIFFVIEW_TOOLS + _GROK_COMPAT_TOOLS + _PLAN_MODE_TOOLS
 
 # Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
 # config: another surface lacking them made no configuration choice.
