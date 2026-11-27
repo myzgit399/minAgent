@@ -290,13 +290,23 @@ class PlanModeTracker:
         edit_tool: str = "patch",
         ask_user_tool: str = "clarify",
         exit_plan_tool: str = "exit_plan_mode",
+        reentry: Optional[bool] = None,
     ) -> str:
-        """Render the plan-mode reminder for the current tracker state."""
+        """Render the plan-mode reminder for the current tracker state.
+
+        ``reentry`` forces the "Returning to Plan Mode" variant (``True``) or the
+        regular full/sparse template (``False``).  ``None`` (default) keeps the
+        heuristic: history before this activation, or a restored snapshot with no
+        reminder delivered yet, means a re-entry.  Per-turn reminders pass
+        ``reentry=False`` — the returning notice belongs to the entry turn, which
+        the ``enter_plan_mode`` tool result already delivers.
+        """
         path = self.plan_file_path
-        reentry = bool(
-            self._reentry_hint
-            or (self.was_previously_active and self.reminder_count == 0)
-        )
+        if reentry is None:
+            reentry = bool(
+                self._reentry_hint
+                or (self.was_previously_active and self.reminder_count == 0)
+            )
         if reentry:
             return (
                 "## Returning to Plan Mode\n\n"
