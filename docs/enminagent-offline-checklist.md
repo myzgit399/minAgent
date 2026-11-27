@@ -17,6 +17,14 @@
 
 ## 2. 前端 xgrok 集成（用户可见 UI）
 
+**「xgrok tile」是什么**：侧边栏的 xGrok 入口；点开后在工作区尾部开一个 tab，
+里面跑的是**真正的 `grok` 二进制**（伪终端 + xterm 渲染），等于把独立 Grok Build TUI 整个
+塞进 minAgent 当标签页。源码 `src/app/xgrok/xgrok-tile.tsx` 注释原话：*"the full Grok Build
+TUI as a first-class minAgent tab … complete feature parity with standalone grok — tools,
+approvals, slash commands, plan mode, subagents, history"*。它依赖
+`native/grok/grok.exe` 与 `xgrokPtyAvailable` IPC。**它就是「内嵌 grok build」的 UI 载体本身**：
+下线 grok build 必然连带下线此 tile。
+
 内嵌 grok build 不只是二进制，还有一整套前端 tile/terminal/IPC 集成：
 
 - `apps/desktop/src/app/xgrok/grok-terminal.tsx`
@@ -47,7 +55,12 @@
 
 按 `enMinAgent.md` §9，以下 grok build 特性用 minAgent 的等价原生机制覆盖，**不列入软件开发能力缺口**：
 
-- **Plan Mode**：grok 是 TUI 状态机（Shift-Tab 切换、编辑门禁、`acp_session/plan_mode.rs`、`enter_plan_mode`/`exit_plan_mode` tool）。属大模型客户端交互外壳，不是 agent 能力。
+- **Plan Mode：已迁入（用户明确要求保留交互，本批从 grok 原生移植）**。见 `docs/enminagent-plan-mode.md`。
+  grok 的 `PlanModeTracker`（INACTIVE/PENDING/ACTIVE/EXIT_PENDING 状态机、快照持久化、
+  `enter_plan_mode`/`exit_plan_mode` 工具、硬编辑门——ACTIVE 时只允许编辑计划文件、
+  full/sparse/reentry 交替 reminder、exit 审批 fail-closed）已完整落为
+  `agent/plan_mode.py` + `tools/tool_plan_mode.py` + `plugins/plan-mode/`（内置插件）。
+  `/plan` 现在进入结构化模式，`/planmode exit|approve|abandon|show|status` 管理生命周期。
 - **hashline 锚定编辑**：`grok_build_hashline` crate。minAgent 用 `patch` 工具 + 上下文锚定等价覆盖。
 - **hooks**：grok 用 `~/.grok/hooks/*.json`（PreToolUse/PostToolUse），minAgent 用原生 hooks + approval 静态审查，扩展模型不同但能力等价。
 - **自定义 Agent 定义**：`xai-grok-agent` / `.grok/agents/*.md`，minAgent 用 skills + AGENTS.md 等价覆盖。

@@ -1,0 +1,7 @@
+name: plan-mode
+version: "1.0.0"
+description: "Bundled Plan Mode — native port of grok build's structured plan mode. Hard edit gate: while a session is in plan mode, all file edits / mutating tools are blocked except the single plan file (read-only exploration stays allowed). Enter/exit via the enter_plan_mode and exit_plan_mode tools; exit requires an explicit approved outcome and fails closed otherwise. Reminders alternate full/sparse across turns and a reentry reminder is injected when plan mode is re-entered. State persists per session across restarts."
+author: "NousResearch (native port of xai-grok-shell/src/session/plan_mode.rs)"
+provides_hooks:
+  - pre_tool_call
+  - pre_llm_call

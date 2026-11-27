@@ -1974,6 +1974,8 @@ DEFAULT_CONFIG = {
                 # grok-build compatibility helpers (discovery-only, on demand).
                 "permissions_preflight", "project_search",
                 "list_agent_defs", "preview_agent_config", "list_hook_specs",
+                # Structured Plan Mode entry/exit (discovery-only; /plan also enters).
+                "enter_plan_mode", "exit_plan_mode",
             ],
         },
         # Remote connector discovery/lifecycle through the Nous tool gateway.
