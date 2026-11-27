@@ -139,6 +139,16 @@ def _core_tool_names() -> frozenset[str]:
 # their schema; once enabled they stay direct unless the deferral list names them.
 _DIRECT_SURFACE_TOOLSETS = CLIENT_SURFACE_TOOLSETS | TOOLSET_SESSION_PLATFORMS.keys()
 
+# The Coding Engine is the *routed* execution path for software engineering work (PAF §10):
+# the coding brief appends its "run it through `code_engine`" paragraph only when
+# ``"code_engine" in valid_tool_names``. Deferring the tool therefore deletes the route —
+# the model never learns the engine exists, every engineering task silently falls back to
+# direct `patch` / `write_file`, and the whole engine path stays unreachable. The toolset
+# only enters ``tool_defs`` when a session enables it, so pinning it direct costs the
+# sessions that opted in and nothing else.
+_NEVER_DEFER_TOOLSETS = frozenset({"code_engine"})
+
+
 # Event-triggered tools deferred BY DEFAULT (a catalog stub suffices). Keep the curated
 # list in DEFAULT_CONFIG so config discovery and runtime behavior cannot drift. An explicit
 # ``defer`` list replaces this wholesale ([] = everything eager). ``clarify`` is deliberately
@@ -161,7 +171,7 @@ def is_deferrable_tool_name(name: str, defer_tools: Optional[frozenset] = None) 
     if name in _core_tool_names():
         return False
     toolset = _registry_toolset(name)  # None (unregistered/malformed) never defers
-    return toolset is not None and (
+    return toolset is not None and toolset not in _NEVER_DEFER_TOOLSETS and (
         toolset.startswith("mcp-") or toolset not in _DIRECT_SURFACE_TOOLSETS)
 
 

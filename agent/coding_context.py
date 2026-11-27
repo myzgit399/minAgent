@@ -135,6 +135,33 @@ _TODO_SENTENCE = (
     "`path:line` instead of pasting whole files."
 )
 _NO_TODO_SENTENCE = "- Reference code as `path:line` instead of pasting whole files."
+# Appended only when the Coding Engine tools are actually loaded (naming an
+# absent tool makes the model call it and hallucinate the failure).  Scoped by
+# FILE TYPE on purpose: a bare "multi-file changes go through the engine" rule
+# sweeps documentation rewrites into a pipeline whose plan/risk/test-report is
+# code-shaped and whose edits replace whole files.
+_CODE_ENGINE_ROUTE = (
+    "\n\nRoute by task nature, not by file type:\n"
+    "- General / non-engineering (questions, explanations, documentation, configuration, "
+    "notes, chat): answer or edit directly. Do not start the engine for these.\n"
+    "- Simple coding (one file, one symbol, a typo, a small local fix, a single field): "
+    "edit directly with `patch` / `write_file`. Do not open a review cycle for a change "
+    "smaller than the review. This is the ONLY band that edits files by hand.\n"
+    "- Software engineering: run it through `code_engine` with `permissions` at or above "
+    "`controlled_edit`, and use `code_engine_query` to find call sites instead of reading "
+    "whole files. A task is engineering when ANY of these hold:\n"
+    "  • it names more than one file, layer, or call site;\n"
+    "  • it is a refactor / rename / migration / new module or interface;\n"
+    "  • it needs a build or test to prove it still works;\n"
+    "  • it is a bug you had to reproduce — you ran it, it failed, and the cause is not on "
+    "the line you were reading. Diagnosing behaviour you cannot explain from the code in "
+    "front of you is engineering even when the eventual diff is three lines, because "
+    "locating the path is the work.\n"
+    "- Fallback: if `code_engine` is unavailable or returns an error, do not stop and do "
+    "not retry it in a loop. Complete the change with `patch` / `write_file` / "
+    "`terminal` exactly as if the engine did not exist, then say in your final answer "
+    "that the engine was unavailable. Finishing the user's task outranks the route.\n"
+)
 # Clearly non-coding skill categories (deny-list; coding-adjacent and custom ones keep full entries).
 _NON_CODING_SKILL_CATEGORIES = (
     "apple", "communication", "cooking", "creative", "email", "finance", "gaming", "gifs", "health", "media",
@@ -349,6 +376,8 @@ class RuntimeMode:
             brief = self.profile.guidance
             if valid_tool_names is not None and "todo_list" not in valid_tool_names:
                 brief = brief.replace(_TODO_SENTENCE, _NO_TODO_SENTENCE)
+            if valid_tool_names is None or "code_engine" in valid_tool_names:
+                brief = f"{brief}{_CODE_ENGINE_ROUTE}"
             family = _model_family(self.model)
             if family is not None:
                 brief = f"{brief}\n{_EDIT_FORMAT_GUIDANCE[family][1]}"

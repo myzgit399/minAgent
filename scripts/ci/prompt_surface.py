@@ -79,7 +79,63 @@ def _pin_environment() -> None:
     socket.socket.connect = refuse  # type: ignore[method-assign]
     socket.create_connection = refuse  # type: ignore[assignment]
     socket.getaddrinfo = refuse  # type: ignore[assignment]
-    sys.platform = "linux"  # skills index ``platforms:`` gate
+
+    # ``sys.platform`` must NOT be faked: native extension loading and psutil's
+    # platform module both branch on it, and on Windows the POSIX branch dies in
+    # ``dlopen(None)``.  The only reason it was faked is the skills index
+    # ``platforms:`` gate — replicate that gate *as Linux* (the CI platform)
+    # instead, so macOS-only skills stay filtered out.
+    from agent import skill_utils
+
+    def _platform_gate(platforms):
+        if not platforms:
+            return True
+        if not isinstance(platforms, list):
+            platforms = [platforms]
+        for platform in platforms:
+            normalized = str(platform).lower().strip()
+            mapped = skill_utils.PLATFORM_MAP.get(normalized, normalized)
+            if "linux".startswith(mapped):
+                return True
+        return False
+
+    skill_utils.skill_matches_platform_list = _platform_gate  # type: ignore[assignment]
+
+    # Host hints are platform-specific by construction (OS string, home, cwd,
+    # plus a Windows-only bash note).  Pin them, or a Windows render can never
+    # match Linux CI — the snapshot would embed this machine's paths.
+    from agent import prompt_builder as _prompt_builder
+
+    _prompt_builder._local_host_hints = lambda: [
+        "Host: <HOST_OS>\n"
+        "User home directory: <HOME>\n"
+        "Current working directory: <HOME>/plain\n"
+        "Scratch directory: <HERMES_HOME>/cache/scratch (TMPDIR points here; write "
+        "temporary files and probes there, never under the system temp dir; entries "
+        "idle for 24h are pruned)"
+    ]
+
+    # The renderer needs the prompt and the tool schemas, never a network
+    # client.  Constructing one takes a POSIX-only path (``dlopen(None)``) as
+    # soon as ``sys.platform`` is faked above, so install a stub: the client is
+    # an LLM transport, and rendering a prompt makes no call.  The stub sets the
+    # same attributes the real initializer does, because later init steps
+    # (``_snapshot_primary_runtime``) read them back.
+    from agent import agent_init
+
+    def _stub_openai_client(agent, api_key, base_url, _fallback_model, provider_timeout):
+        agent._client_kwargs = {
+            "api_key": api_key or "inspect-only",
+            "base_url": base_url or "",
+            "timeout": provider_timeout,
+            "default_headers": {},
+        }
+        agent.api_key = agent._client_kwargs["api_key"]
+        if base_url:
+            agent.base_url = base_url
+        agent.client = None  # no transport: the render never calls the model
+
+    agent_init._init_openai_client = _stub_openai_client  # type: ignore[assignment]
 
     import hermes_time
     hermes_time.now = lambda: FIXED_NOW  # type: ignore[assignment]
@@ -206,7 +262,23 @@ def render(out: Path) -> int:
             "TZ": "UTC", "LANG": "C.UTF-8", "PYTHONHASHSEED": "0", "PYTHONPATH": str(ROOT),
             "TMPDIR": tmp, "PYTHONDONTWRITEBYTECODE": "1",
         }
-        for key in ("HERMES_RUNTIME_DIR", "SYSTEMROOT"):
+        # Windows resolves ``Path.home()`` from USERPROFILE (not HOME), and the
+        # interpreter needs SYSTEMROOT to start; without them the child dies
+        # before rendering anything.
+        for key in (
+            "HERMES_RUNTIME_DIR",
+            "SYSTEMROOT",
+            "SYSTEMDRIVE",
+            "WINDIR",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "PROGRAMDATA",
+        ):
             if os.environ.get(key):
                 env[key] = os.environ[key]
         proc = subprocess.run(

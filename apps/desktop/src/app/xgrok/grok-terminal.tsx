@@ -47,6 +47,7 @@ type CatalogModel = {
   ready?: boolean
   blockedBy?: string
   proxyEnabled: boolean
+  multiplier?: string
 }
 type CatalogGroup = { id: string; label: string; models: CatalogModel[] }
 
@@ -515,6 +516,9 @@ export function GrokTerminal({ tabId, cwd, model, effort, active, freshSession, 
                       >
                         <Codicon name={m.id === model ? 'check' : 'circle-outline'} />
                         <span className="xgrok-model-name">{m.label}</span>
+                        {m.multiplier && (
+                          <span className="xgrok-model-multiplier" title="Credit multiplier (1X = basis model)">{m.multiplier}</span>
+                        )}
                         <span className="xgrok-model-id">{m.id}</span>
                       </button>
                       <button

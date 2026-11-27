@@ -116,7 +116,7 @@ def bump_revision(provider: str, *, delta: int = 1) -> bool:
     return changed
 
 
-def refresh_configured_custom_providers(*, timeout: float = 15.0) -> dict[str, list[str]]:
+def refresh_configured_custom_providers(*, timeout: float = 15.0, force: bool = False) -> dict[str, list[str]]:
     """Force a live catalog refresh for every configured custom provider.
 
     Uses :func:`cached_provider_model_ids` with ``force_refresh=True`` so the
@@ -128,6 +128,10 @@ def refresh_configured_custom_providers(*, timeout: float = 15.0) -> dict[str, l
     "all models removed".
 
     Returns ``{slug: model_ids}`` for providers that answered.
+
+    ``force`` re-probes even when the cached row is younger than the TTL; the
+    ``Refresh-LLMs`` skill uses it (a user-triggered refresh must not be
+    silently short-circuited by the watcher's 1h cache).
     """
     from hermes_cli.config import get_compatible_custom_providers, load_config_readonly
     from hermes_cli.models import _load_provider_models_cache, cached_provider_model_ids
@@ -156,7 +160,7 @@ def refresh_configured_custom_providers(*, timeout: float = 15.0) -> dict[str, l
         if not api:
             continue
         slug = custom_provider_slug(info.get("name") or "custom", info.get("provider_key") or "")
-        if _is_fresh(slug):
+        if not force and _is_fresh(slug):
             continue
         # Some native catalog fetchers (e.g. DashScope) can hang beyond the
         # injected `timeout`. Keep the watcher responsive with a hard deadline:

@@ -5,6 +5,7 @@ import { SLASH_COMMAND_RE } from '@hermes/shared'
 import type { QuickModelOption } from '@/app/chat/composer/types'
 import type { ClientSessionState } from '@/app/types'
 import { formatRefValue } from '@/components/assistant-ui/directive-text'
+import { isBrowserPadSlashText } from '@/lib/browser-pad'
 import { type ChatMessage, type ChatMessagePart, chatMessageText, textPart } from '@/lib/chat-messages'
 import { foldPersonalityName } from '@/lib/personalities'
 import type { ComposerAttachment } from '@/store/composer'
@@ -341,7 +342,13 @@ export function stripAttachmentRefs(text: string): string {
 }
 
 export function isSlashCommandText(text: string): boolean {
-  return SLASH_COMMAND_RE.test(stripAttachmentRefs(text).trimStart())
+  const value = stripAttachmentRefs(text).trimStart()
+
+  // A browser-pad address (`/example.com:8080`, `/192.168.0.1:80 -p`) is a
+  // slash invocation even though a URL with a path (`/example.com/x`) does not
+  // match the shared regex — the pad opens the page instead of a command
+  // running, so it must ride the same path (busy-immediate, no attachments).
+  return SLASH_COMMAND_RE.test(value) || isBrowserPadSlashText(value)
 }
 
 export function quickModelOptions(

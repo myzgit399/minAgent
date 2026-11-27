@@ -1016,6 +1016,13 @@ export function openPreview(
 
   noteExplicitPreviewOpen(id)
   selectRightRailTab(id)
+  // Fronting the pane needs BOTH the selection and the explicit-open stamp.
+  // The visibility listener re-homes onto the first visible tab, which can
+  // select this very id a beat BEFORE the stamp is written — and then
+  // `selectRightRailTab` is a no-op, so the reveal listener never fires and the
+  // pane stays docked but never activated (its body never renders). The mirror
+  // has already registered the pane by now, so front it here, synchronously.
+  revealTreePane(`${PREVIEW_TILE_PREFIX}:${id}`)
 }
 
 const blankPage = (): PreviewTarget => ({ kind: 'url', label: 'Browser', source: 'about:blank', url: 'about:blank' })
@@ -1120,12 +1127,20 @@ export function openBrowserLinkInNewTab(url: string, afterTabId?: null | string)
 
   const tabs = $previewTabs.get()
   const id = mintBrowserTabId()
+  // A link clicked INSIDE a proxied page must not silently exit the proxy: the
+  // tab it opens inherits the route of the tab that spawned it. (A `-p` pad
+  // opened from the composer is the other entry point, and passes the flag
+  // straight to `openBrowserPadTab`.)
+  const spawnedFrom = afterTabId ? tabs.find(tab => tab.id === afterTabId) : undefined
+
   const tab: PreviewTab = {
     id,
     pinned: false,
+    ...(spawnedFrom?.proxy ? { proxy: true } : {}),
     sessionId: currentSessionId($focusedStoredSessionId.get()) ?? undefined,
     target: { kind: 'url', label: browserTabLabel(href), source: href, url: href }
   }
+
   const at = afterTabId ? tabs.findIndex(item => item.id === afterTabId) : -1
 
   // Right after the spawning tab, not at the end of the strip: "opened from
@@ -1135,6 +1150,41 @@ export function openBrowserLinkInNewTab(url: string, afterTabId?: null | string)
   // Stamp first, then select: `reveal` fronts a pane only for an explicit open.
   noteExplicitPreviewOpen(id)
   selectRightRailTab(id)
+
+  return id
+}
+
+/** Open `url` in a NEW Browser tab, optionally routing that tab through the
+ *  profile's configured `model_proxy.url`.
+ *
+ *  This is the composer's browser-pad slash (`/example.com:8080 [-p]`): the
+ *  pad is a full guest page, so the tab needs its own history and cookie jar
+ *  rather than re-targeting whatever the user was reading. The `proxy` flag is
+ *  persisted with the tab; `PreviewPane` resolves the proxied partition and
+ *  applies the rules, so every subsequent request in the pad exits through the
+ *  proxy. */
+export function openBrowserPadTab(url: string, proxy = false): RightRailTabId {
+  const href = url.trim()
+  const id = mintBrowserTabId()
+
+  const tab: PreviewTab = {
+    id,
+    pinned: false,
+    ...(proxy ? { proxy: true } : {}),
+    sessionId: currentSessionId($focusedStoredSessionId.get()) ?? undefined,
+    target: { kind: 'url', label: browserTabLabel(href), source: href, url: href }
+  }
+
+  $previewTabs.set([...$previewTabs.get(), tab])
+  recordFeatureUse('browser_pane')
+  // Stamp first, then select: `reveal` fronts a pane only for an explicit open.
+  noteExplicitPreviewOpen(id)
+  selectRightRailTab(id)
+  // ...and front the pane itself (see `openPreview`): the visibility listener
+  // can select this id before the stamp above lands, which turns
+  // `selectRightRailTab` into a no-op and leaves the pad docked but never
+  // activated — a pad that shows nothing.
+  revealTreePane(`${PREVIEW_TILE_PREFIX}:${id}`)
 
   return id
 }

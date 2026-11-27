@@ -379,6 +379,7 @@ declare global {
             ready?: boolean
             blockedBy?: string
             proxyEnabled: boolean
+            multiplier?: string
           }>
         }>
         models: Array<{
@@ -391,6 +392,7 @@ declare global {
           ready?: boolean
           blockedBy?: string
           proxyEnabled: boolean
+          multiplier?: string
         }>
         defaultModel: string
         proxyUrl: string

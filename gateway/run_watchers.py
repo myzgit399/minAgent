@@ -224,18 +224,22 @@ class GatewaySessionWatchersMixin(GatewayAutoResumeMixin):
         :func:`note_catalog_change` bumps a revision the desktop picker polls.
         """
         from hermes_cli.model_catalog import refresh_catalogs, refresh_interval_seconds
+        from hermes_cli.model_catalog_static_config import static_only
         await asyncio.sleep(30)  # let startup settle
         while self._running:
-            try:
-                await asyncio.to_thread(refresh_catalogs)
-            except Exception as exc:
-                logger.debug("Model catalog refresh failed: %s", exc)
-            try:
-                from hermes_cli.model_catalog_refresh import refresh_configured_custom_providers
+            # Static-catalog mode (the default): never fetch model lists from
+            # providers. The Refresh-LLMs skill owns all catalog writes.
+            if not static_only():
+                try:
+                    await asyncio.to_thread(refresh_catalogs)
+                except Exception as exc:
+                    logger.debug("Model catalog refresh failed: %s", exc)
+                try:
+                    from hermes_cli.model_catalog_refresh import refresh_configured_custom_providers
 
-                await asyncio.to_thread(refresh_configured_custom_providers)
-            except Exception as exc:
-                logger.debug("Custom provider model refresh failed: %s", exc)
+                    await asyncio.to_thread(refresh_configured_custom_providers)
+                except Exception as exc:
+                    logger.debug("Custom provider model refresh failed: %s", exc)
             try:
                 interval = refresh_interval_seconds()
             except Exception:

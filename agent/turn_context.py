@@ -178,6 +178,16 @@ def consume_surface_switch_note(agent: Any) -> str:
     return _pop_turn_note(agent, "_surface_switch_note")
 
 
+def consume_code_engine_route_note(agent: Any) -> str:
+    """Pop this turn's Code Engine routing note staged by ``routing.dispatch.route_turn``.
+
+    Task understanding already decided the turn is software engineering; the note is how
+    that decision reaches the model without rebuilding the cached system prompt. One-shot,
+    so a later turn never replays a route that belonged to an earlier request.
+    """
+    return _pop_turn_note(agent, "_code_engine_route_note")
+
+
 def consume_skills_index_note(agent: Any) -> str:
     """Pop the skills-index delta staged by the system-prompt restore; same channel as above."""
     return _pop_turn_note(agent, "_skills_index_note")
@@ -977,7 +987,8 @@ def _merge_gateway_notes(
     string sidecar — append a durable text part instead."""
     forward_lsp_verdicts(agent)  # late LSP verdicts on last turn's edits ride the plugin-notice queue
     _turn_notes = "\n\n".join(
-        part for part in (consume_gateway_turn_context_notes(agent), pop_plugin_notices(agent),
+        part for part in (consume_code_engine_route_note(agent),
+                          consume_gateway_turn_context_notes(agent), pop_plugin_notices(agent),
                           consume_surface_switch_note(agent),
                           consume_skills_index_note(agent)) if part
     )

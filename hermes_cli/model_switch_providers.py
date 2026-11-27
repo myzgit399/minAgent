@@ -622,6 +622,14 @@ def _discover_endpoint_models(
     still deserves the full budget when it is the one surface that live-probes the current
     custom endpoint."""
     timeout = 1.5 if fast_custom_probe else 5.0
+    try:
+        from hermes_cli.model_catalog_static_config import static_only
+        if static_only():
+            # Static mode: no live probe AND no previously-fetched cache read.
+            # The model list is exactly what config.yaml declares.
+            return None, False
+    except Exception:
+        pass
     if probe_live:
         try:
             live_models = _fetch_picker_live_models(
@@ -811,6 +819,12 @@ class _PickerBuild:
         probe_live = (
             discovery_allowed and (bool(api_key) or not has_explicit_models)
             and self.can_probe_custom(row_is_current=is_current))
+        try:
+            from hermes_cli.model_catalog_static_config import static_only
+            if static_only():
+                probe_live = False
+        except Exception:
+            pass
         discovered, native_catalog_empty = _discover_endpoint_models(
             api_key, api_url, native_provider, has_explicit_models,
             headers=headers, api_mode=api_mode, probe_live=probe_live,
@@ -1140,9 +1154,14 @@ def _lap_bare_custom_row(b: _PickerBuild, custom_providers: list | None) -> None
         from hermes_cli.config import load_config
         cfg_model = load_config().get("model")
         probe_key = custom_catalog_probe_api_key(cfg_model if isinstance(cfg_model, dict) else {}, api_url, minted=False)
+        try:
+            from hermes_cli.model_catalog_static_config import static_only
+            should_probe = not static_only() and bool(b.refresh or (b.probe_current_custom_provider and is_current))
+        except Exception:
+            should_probe = bool(b.refresh or (b.probe_current_custom_provider and is_current))
         discovered, native_catalog_empty = _discover_endpoint_models(
             probe_key, api_url, "custom", False, headers=None, api_mode=None,
-            probe_live=bool(b.refresh or (b.probe_current_custom_provider and is_current)),
+            probe_live=should_probe,
             discovery_allowed=True,
             fast_custom_probe=b.resolved_fast_custom_probe)
         if discovered is not None:
@@ -1243,14 +1262,19 @@ def _build_curated_lists(current_provider: str, current_base_url: str, current_m
     from hermes_cli.models import OPENROUTER_MODELS, _PROVIDER_MODELS, get_curated_nous_model_ids
     curated: dict[str, list[str]] = dict(_PROVIDER_MODELS)
     curated["openrouter"] = [mid for mid, _ in OPENROUTER_MODELS]
-    # Alibaba / DashScope — always fetches the live catalog from ``/v1/models`` so new Qwen
-    # models surface automatically without a release.  Falls back to the static curated list when
-    # credentials are missing or the API is unreachable.  The function caches for 10 min.
     try:
-        from hermes_cli.models_catalog_static import _dashscope_models_from_api
-        curated["alibaba"] = _dashscope_models_from_api()
+        from hermes_cli.model_catalog_static_config import static_only
+        offline = static_only()
     except Exception:
-        pass  # keep the static list on any error
+        offline = True
+
+    if not offline:
+        # Alibaba / DashScope — legacy live catalog probe (static mode: config only).
+        try:
+            from hermes_cli.models_catalog_static import _dashscope_models_from_api
+            curated["alibaba"] = _dashscope_models_from_api()
+        except Exception:
+            pass  # keep the static list on any error
     # Plugin profiles without a built-in row: this home's static_models, else fallback_models, are the
     # curated floor, so the non-blocking GUI read (cold catalog cache) never lists an empty provider row.
     from providers import list_providers
@@ -1259,6 +1283,9 @@ def _build_curated_lists(current_provider: str, current_base_url: str, current_m
             curated[_pp.name] = rows
     # Remote manifest so new Portal models surface without a release; in-repo snapshot fallback.
     curated["nous"] = get_curated_nous_model_ids()
+    # In static mode neither provider is probed: model lists come only from config.yaml.
+    if offline:
+        return curated
     if "ollama-cloud" not in curated:
         from hermes_cli.models import fetch_ollama_cloud_models
         # Read path: cache only; the row's own SWR refresh (cached_provider_model_ids) warms it.
@@ -1473,7 +1500,14 @@ def list_picker_providers(
     for p in providers:
         if str(p.get("slug", "")).lower() == "openrouter":
             try:
-                live_ids = [mid for mid, _ in fetch_openrouter_models(cache_only=non_blocking_catalogs)]
+                from hermes_cli.model_catalog_static_config import static_only
+                if static_only():
+                    # Static mode: config.yaml only, never the fetch cache.
+                    from hermes_cli.model_catalog_static_config import configured_provider_models
+                    live_ids = configured_provider_models("openrouter") or list(p.get("models", []))
+                else:
+                    live_ids = [mid for mid, _ in fetch_openrouter_models(
+                        cache_only=non_blocking_catalogs)]
             except Exception:
                 live_ids = list(p.get("models", []))
             p = dict(p)
