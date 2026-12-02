@@ -388,7 +388,6 @@ export interface Translations extends NoticeTranslations {
     loading: string
     notSet: string
     refresh: string
-    programming: string
     web: string
     newWebPage: string
     openInNewTab: string
@@ -3820,9 +3819,6 @@ export interface Translations extends NoticeTranslations {
       bookmarkRemove?: string
       bookmarks?: string
       bookmarksEmpty?: string
-      useWpsLogin?: string
-      wpsLoginSaved?: string
-      wpsLoginMissing?: string
       hideDevTools: string
       openDevTools: string
       goBack: string

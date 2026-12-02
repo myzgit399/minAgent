@@ -1,12 +1,11 @@
 # minAgent 功能总结
 
-本文按仓库当前代码整理，覆盖 minAgent 的内核能力、桌面端、xGrok 集成、模型接入、消息网关、安全机制与扩展体系。文中的命令和路径都能在代码或仓库文档里找到对应实现。
+本文按仓库当前代码整理，覆盖 minAgent 的内核能力、桌面端、模型接入、消息网关、安全机制与扩展体系。文中的命令和路径都能在代码或仓库文档里找到对应实现。
 
 ## 核心特性
 
 - **以 Hermes Agent 为基础**：内核、配置、会话、工具系统、技能和消息网关沿用 Hermes Agent 的架构。数据目录仍是 `HERMES_HOME`（`~/.hermes`），命令行入口仍是 `hermes`，桌面端与 CLI 共用同一份配置和历史。
 - **集成浏览器操作**：Agent 通过 `browser_exec`、`browser_cdp` 等工具驱动真实浏览器，完成导航、点击、填表、执行脚本和截图；桌面端另外提供应用内浏览器标签页，带地址栏、书签、控制台和 DevTools，方便人工查看网页。
-- **集成 Grok Build**：仓库内的 `grok-engine/` 保存 Grok Build 的 Rust 源码，桌面端用 xGrok 标签页在真实伪终端里运行完整 TUI。
 - **支持多模型接入**：`config.yaml` 里可以配置任意数量的提供商和模型，覆盖主流云 API、OpenAI 兼容端点和本地推理；主对话、子代理、压缩、视觉、标题生成可各用一套模型。
 - **每个模型、每个浏览器标签页都有独立代理开关**：模型在选项菜单里单独勾选「Use proxy」，浏览器标签页在工具栏上单独切换代理。两者共用「设置 → 模型 → 代理」中配置的代理地址（`model_proxy.url`），开关互不影响。
 
@@ -17,7 +16,6 @@
 - [3. 核心 Agent 能力](#3-核心-agent-能力)
 - [4. 自动化与并行](#4-自动化与并行)
 - [5. 桌面端](#5-桌面端)
-- [6. xGrok 集成](#6-xgrok-集成)
 - [7. 模型与提供商](#7-模型与提供商)
 - [8. 消息网关与多端接入](#8-消息网关与多端接入)
 - [9. 安全与权限](#9-安全与权限)
@@ -33,7 +31,6 @@ minAgent 是一个本地优先的通用 Agent 平台，以 Hermes Agent 为基�
 
 - **Agent 内核**：Python 3.14 实现的推理循环、工具系统、技能、记忆、网关和多平台适配。
 - **桌面端**：Electron 44 + React 19 的原生应用，复用同一份配置、会话、键值和技能。
-- **grok-engine**：随仓库分发的 Grok Build Rust 引擎源码（Apache-2.0），供桌面端的 xGrok 标签页使用。
 
 内核、CLI、TUI、桌面端、浏览器工作区和消息平台共享同一套会话与配置。你可以在 CLI 里开始一段对话，在桌面端继续，在 Telegram 里收到定时任务的结果。
 
@@ -173,27 +170,6 @@ pnpm run dev
 - 本地与远程连接：本机后端、SSH 远程、自建网关、Hermes Cloud，切换时保留前台视图和后台任务。
 - 内置更新器，支持 canary 与 stable 通道。
 
-## 6. xGrok 集成
-
-xGrok 是 minAgent 桌面端独有的标签页，把完整的 Grok Build TUI 嵌入应用。
-
-- 入口在侧边栏的「编程」面板，点击 `+ xGrok` 新建一个会话。
-- 通过伪终端（node-pty / ConPTY）运行真正的 `grok` 可执行文件，用 xterm.js 渲染，保留完整 TUI 行为：工具调用、审批、斜杠菜单、计划模式、子代理、历史和真彩色。
-- 每个标签保存自己的模型和工作目录，可多开，默认续接上一段 grok 会话；从「+ xGrok」新建时使用全新会话。
-- 模型选择器直接嵌在 TUI 输入框右侧，模型列表以 minAgent 的 `config.yaml` 提供商目录为准，并自动镜像到 `~/.grok/config.toml` 的 `[model.*]` 段，保证两边可选模型一致。
-- 每个模型可单独开关代理；切换模型通过 `/model` 注入正在运行的 TUI，代理路径变化时重启 PTY 并续接当前会话。
-- 可执行文件按以下顺序解析：应用内置 `resources/grok/grok.exe` → 开发目录 `native/grok/grok.exe` → `~/.grok/bin/grok.exe` → PATH。
-- 另有一条进程内 FFI 路径（`xai_grok_ffi.dll` + koffi），提供无界面的单轮调用；交互式标签页使用 PTY 路径。
-
-`grok-engine/` 保存 Grok Build 的 Rust 源码，构建方式见 [grok-engine/README.md](grok-engine/README.md)：
-
-```powershell
-cargo build -p xai-grok-ffi --release
-cargo build -p xai-grok-pager-bin --release
-```
-
-构建产物（`xai_grok_ffi.dll`、`grok.exe`）体积较大，已在 `.gitignore` 中排除，需要本地构建或从官方安装复制。
-
 ## 7. 模型与提供商
 
 `config.yaml` 预置了三个国内可直连的提供商，默认使用 ModelScope：
@@ -213,7 +189,7 @@ cargo build -p xai-grok-pager-bin --release
 - 故障转移：主模型报错时自动切到备用提供商。
 - 凭据池：同一提供商配置多个密钥，限流或失败时自动轮换。
 - 提示缓存、上下文压缩和微压缩，降低长会话成本。
-- 每个模型有独立的代理开关：在模型选项菜单里勾选「Use proxy」，该模型走「设置 → 模型 → 代理」中配置的地址，未勾选的模型保持直连；xGrok 标签页的模型选择器显示并修改同一份代理策略。
+- 每个模型有独立的代理开关：在模型选项菜单里勾选「Use proxy」，该模型走「设置 → 模型 → 代理」中配置的地址，未勾选的模型保持直连。
 
 ## 8. 消息网关与多端接入
 
@@ -273,7 +249,6 @@ cargo build -p xai-grok-pager-bin --release
 | `plugins/`、`optional-mcps/`、`plugin-catalog/` | 内置插件、MCP 预设与插件目录 |
 | `ui-tui/`、`web/` | 终端 UI 与 Web 仪表盘 |
 | `apps/desktop/` | Electron 桌面端（主进程、渲染进程、测试） |
-| `grok-engine/` | Grok Build Rust 引擎源码 |
 | `tests/`、`tests-js/`、`apps/desktop/e2e/` | Python、JS 与端到端测试 |
 | `website/docs/` | 完整使用文档 |
 
@@ -295,7 +270,4 @@ cd apps/desktop && pnpm run test:e2e    # Playwright 端到端测试
 ## 14. 当前边界
 
 - 品牌替换是渐进的：桌面产品名、安装包和部分文案已改为 minAgent，内部包名、CLI 名称 `hermes`、数据目录 `~/.hermes` 和文档仍沿用 Hermes。
-- 大型二进制不入库：`apps/desktop/native/grok/grok.exe`、`apps/desktop/native/xgrok/xai_grok_ffi.dll` 和 koffi 需要本地构建或复制。
-- `grok-engine` 构建需要系统安装 `protoc`，仓库内的 `bin/` 为空。
-- xGrok 标签页只在桌面端可用，浏览器工作区会提示该功能仅限桌面端。
 - 桌面端的远程模式以网关为执行边界：工具、终端和文件操作都发生在远程主机上。

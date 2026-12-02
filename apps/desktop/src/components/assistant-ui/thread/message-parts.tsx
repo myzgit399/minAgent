@@ -36,6 +36,7 @@ import { type CardToolName, isCardTool, isCardToolName } from '@/lib/tool-render
 import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 import { onboardingChatStore } from '@/store/onboarding-session'
+import { $lineWindow, lineWindowCss } from '@/store/line-window'
 import { $reasoningCollapsedByDefault, $showReasoning } from '@/store/reasoning-disclosure'
 import { useForcedTextDirection } from '@/store/text-direction'
 import { $showToolActivity } from '@/store/tool-activity'
@@ -233,6 +234,7 @@ const ThinkingDisclosure: FC<{
   timerKey: string
 }> = ({ children, completedAt, messageRunning = false, pending = false, timestamp, timerKey }) => {
   const { t } = useI18n()
+  const lineWindow = useStore($lineWindow)
   const sessionId = useStore(useSessionView().$runtimeId)
   const onboardingChat = useStore(useMemo(() => onboardingChatStore(sessionId), [sessionId]))
   // The first-run chat rests reasoning collapsed: its cards and short replies carry the run.
@@ -352,11 +354,12 @@ const ThinkingDisclosure: FC<{
             // Body sits flush with the "Thinking" header — no left indent —
             // and inherits the disclosure-level opacity fade defined in
             // styles.css (~0.67 at rest, 1 on hover/focus). overflow-auto so
-            // the max-h-40 preview is a real scroller, not a clip.
+            // the window is a real scroller, not a clip. The shared display
+            // line window (`/setlines N`) sets how many rows show; 0 = all.
             // Even a body that fits must hand vertical input to the thread.
-            'mt-0.5 w-full min-w-0 max-w-full overflow-auto overscroll-x-contain overscroll-y-auto wrap-anywhere pb-1',
-            isPreview && 'max-h-40'
+            'mt-0.5 w-full min-w-0 max-w-full overflow-auto overscroll-x-contain overscroll-y-auto wrap-anywhere pb-1'
           )}
+          style={{ maxHeight: lineWindowCss(lineWindow) }}
           data-slot="aui_thinking-body"
           ref={scrollRef}
         >

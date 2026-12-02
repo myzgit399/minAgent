@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import { describe, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 import { GUEST_EXTERNAL_CHANNEL, type GuestClickEvent, installGuestExternalHandoff } from './preview-guest-preload'
 
@@ -58,6 +58,22 @@ describe('installGuestExternalHandoff', () => {
     flush()
 
     assert.deepEqual(sent, [{ args: ['https://www.google.com/search?q=traceback'], channel: GUEST_EXTERNAL_CHANNEL }])
+  })
+
+  test('a _blank anchor click suppresses the native popup so the main guest handler cannot double-fire', () => {
+    const { click, flush, sent } = rig()
+
+    let prevented = false
+    click({
+      button: 0,
+      isTrusted: true,
+      preventDefault: () => { prevented = true },
+      target: anchor('https://www.google.com/search?q=traceback', { target: '_blank' })
+    })
+    flush()
+
+    expect(prevented).toBe(true)
+    expect(sent).toEqual([{ args: ['https://www.google.com/search?q=traceback'], channel: GUEST_EXTERNAL_CHANNEL }])
   })
 
   test('synthetic clicks, non-primary buttons and non-anchor targets are dropped', () => {

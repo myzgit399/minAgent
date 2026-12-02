@@ -3,7 +3,7 @@
 The desktop review panel (apps/desktop/src/app/right-sidebar/review/) renders a
 single unified FileDiffPanel — there is no old|new split view in the frontend —
 so the agent asks for one through the tool's read-only ``render`` mode, which
-reuses the pure ``engines.CodingEngine.diffview.render_side_by_side``.
+reuses the pure ``tools.coding_lib.diffview.render_side_by_side``.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def test_side_by_side_top_level_and_per_hunk(repo):
     assert "-b" in out["side_by_side"] and "+B" in out["side_by_side"]
     assert "+d" in out["side_by_side"]
     # Each hunk also carries the split view, matching the pure library helper.
-    from engines.CodingEngine.diffview import build_hunks, render_side_by_side
+    from tools.coding_lib.diffview import build_hunks, render_side_by_side
     h = next(x for x in out["hunks"] if x["path"] == "tracked.py")
     expected = render_side_by_side(build_hunks("a\nb\nc\n", "a\nB\nc\nd\n"))
     assert h["side_by_side"] == expected

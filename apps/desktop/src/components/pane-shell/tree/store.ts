@@ -30,6 +30,7 @@ import {
   insertAtGroup,
   isLayoutNode,
   type LayoutNode,
+  mergeStackedChatWindow,
   mergeZonesWithPane as mergeZonesWithPaneOp,
   migratePersistedTree,
   mirrorTreeHorizontal,
@@ -73,7 +74,7 @@ export const $layoutTree = modeLayout.atom<LayoutNode | null>(
   LAYOUT_KEYS.tree,
   () => defaultTrees[modeLayout.mode],
   Codecs.json(parsed =>
-    isLayoutNode(parsed) ? normalize(migratePersistedTree(parsed)) : defaultTrees[modeLayout.mode]
+    isLayoutNode(parsed) ? normalize(mergeStackedChatWindow(migratePersistedTree(parsed))) : defaultTrees[modeLayout.mode]
   ),
   true
 )

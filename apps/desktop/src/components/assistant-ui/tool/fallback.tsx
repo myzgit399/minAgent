@@ -26,6 +26,7 @@ import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { CompactMarkdown } from '@/components/chat/compact-markdown'
 import { FileDiffPanel } from '@/components/chat/diff-lines'
+import { $lineWindow, lineWindowCss } from '@/store/line-window'
 import { DisclosureRow } from '@/components/chat/disclosure-row'
 import {
   SCAFFOLD_GLYPH_CLASS,
@@ -113,7 +114,10 @@ const TOOL_SECTION_SURFACE_CLASS =
 
 const TOOL_EXPANDED_SHELL_CLASS = 'rounded-[0.3125rem] border border-(--ui-stroke-tertiary)'
 
-const TOOL_SECTION_PRE_CLASS = cn(TOOL_SECTION_SURFACE_CLASS, 'font-mono text-[0.7rem] leading-relaxed')
+const TOOL_SECTION_PRE_CLASS = cn(
+  TOOL_SECTION_SURFACE_CLASS,
+  'font-mono text-[0.7rem] leading-[var(--conversation-line-height)]'
+)
 
 // Raw args/result dump — reference material, so a notch smaller than a body.
 const TOOL_PAYLOAD_PRE_CLASS = cn(TOOL_SECTION_SURFACE_CLASS, 'font-mono text-[0.65rem] leading-relaxed')
@@ -378,6 +382,7 @@ function ToolEntry({ part }: ToolEntryProps) {
   const runDisclosureId = useContext(ToolRunDisclosureContext)
   const toolViewMode = useStore($toolViewMode)
   const hideCodeDiffs = useStore($hideCodeDiffs)
+  const lineWindow = useStore($lineWindow)
 
   // `ToolFallback` rebuilds the `part` wrapper each render, defeating the memos
   // below and re-running buildToolView (full JSON.stringify of result) on every
@@ -772,14 +777,19 @@ function ToolEntry({ part }: ToolEntryProps) {
               <div className="max-w-full text-xs leading-relaxed text-(--ui-text-secondary)">
                 {view.detailLabel && <p className={TOOL_SECTION_LABEL_CLASS}>{view.detailLabel}</p>}
                 {renderDetailAsCode ? (
-                  <pre className={cn(TOOL_SECTION_PRE_CLASS, 'whitespace-pre-wrap wrap-anywhere')}>
+                  <pre
+                    className={cn(TOOL_SECTION_PRE_CLASS, 'whitespace-pre-wrap wrap-anywhere')}
+                    style={{ maxHeight: lineWindowCss(lineWindow) }}
+                  >
                     {view.rendersAnsi ? <AnsiText text={clampForDisplay(view.detail)} /> : clampForDisplay(view.detail)}
                   </pre>
                 ) : (
-                  <CompactMarkdown
-                    className={cn(TOOL_SECTION_SURFACE_CLASS, 'wrap-anywhere')}
-                    text={clampForDisplay(view.detail)}
-                  />
+                  <div style={{ maxHeight: lineWindowCss(lineWindow) }} className="max-w-full overflow-auto">
+                    <CompactMarkdown
+                      className={cn(TOOL_SECTION_SURFACE_CLASS, 'wrap-anywhere')}
+                      text={clampForDisplay(view.detail)}
+                    />
+                  </div>
                 )}
               </div>
             ))}

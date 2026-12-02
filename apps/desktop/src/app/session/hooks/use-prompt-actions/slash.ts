@@ -25,6 +25,8 @@ import {
 import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
 import { queryClient } from '@/lib/query-client'
+import { $lineWindow, setLineWindowFromConfig } from '@/store/line-window'
+
 import { applyReasoningSlashResult, reasoningSlashParams } from '@/lib/reasoning-slash'
 import { setSessionYolo } from '@/lib/yolo-session'
 import { recordBrowserAddress } from '@/store/browser-address-history'
@@ -1055,6 +1057,56 @@ export function useSlashCommand(deps: SlashCommandDeps) {
               return
             }
 
+            renderSlashOutput(`error: ${err instanceof Error ? err.message : String(err)}`)
+          }
+        },
+        // /setlines N sets the shared display line window (thinking + file
+        // panels). 0 = no limit (full expansion). Persisted to config.yaml as
+        // display.line_window via the gateway, so CLI and desktop agree.
+        setlines: async ctx => {
+          const resolved = await withSlashOutput(ctx)
+          if (!resolved) return
+          const { render: renderSlashOutput, sessionId } = resolved
+          const arg = ctx.arg.trim()
+
+          const show = (n: number) =>
+            renderSlashOutput(
+              n === 0
+                ? 'setlines: unlimited (full expansion)'
+                : `setlines: ${n} ${n === 1 ? 'line' : 'lines'}`
+            )
+
+          if (!arg || arg === 'status' || arg === '?') {
+            const current = await requestGateway<{ value?: string }>('config.get', {
+              key: 'line_window',
+              session_id: sessionId
+            })
+            setLineWindowFromConfig(current.value)
+            show($lineWindow.get())
+            return
+          }
+
+          const n = Number(arg)
+          if (!Number.isInteger(n) || n < 0) {
+            renderSlashOutput('usage: /setlines [N]  (N=0 for unlimited, N>0 for N lines)')
+            return
+          }
+
+          try {
+            const result = await requestGateway<{ value?: string }>('config.set', {
+              key: 'line_window',
+              value: String(n),
+              session_id: sessionId
+            })
+            const applied = result.value !== undefined ? Number(result.value) : n
+            setLineWindowFromConfig(applied)
+            await queryClient.invalidateQueries({ queryKey: hermesConfigKey() })
+            show(applied)
+          } catch (err) {
+            if (isMissingRpcMethod(err)) {
+              await runExec(ctx)
+              return
+            }
             renderSlashOutput(`error: ${err instanceof Error ? err.message : String(err)}`)
           }
         },

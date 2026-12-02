@@ -1,12 +1,12 @@
 """Native, read-only symbol navigation tools.
 
 Thin process-layer wrappers over the in-process symbol index in
-``engines.CodingEngine.graph``. No subprocess, no JSON-RPC: the engine library
+``tools.coding_lib.graph``. No subprocess, no JSON-RPC: the engine library
 is called directly. Every handler returns a JSON string and never raises to the
 agent.
 
 ``goto_definition`` / ``find_references`` additionally borrow minAgent's
-already-running LSP client (via ``engines.CodingEngine.lsp_nav``) so lookups
+already-running LSP client (via ``tools.coding_lib.lsp_nav``) so lookups
 resolve through imports and re-exports.  The static index always supplies the
 anchor; when the language server is absent or times out the static answer is
 returned unchanged.  Results carry ``source: "lsp" | "static"``.
@@ -60,19 +60,12 @@ def _nav_lsp(project: Path):
     exact same wiring.  Every acquisition failure is swallowed: navigation must
     degrade to the static index rather than surface an error to the agent.
 
-    ``lsp_nav.minagent_requestor`` references ``pathlib`` without importing it
-    (it only imports ``from pathlib import Path``).  That module is off-limits
-    for this change, so bind the name on its module object before calling — a
-    local, side-effect-free shim.  ``NameError`` is still caught as a fallback
-    in case the module is later fixed or reshaped.
+    ``lsp_nav.minagent_requestor`` imports ``pathlib`` itself, so no shim is
+    needed here.  Every acquisition failure is still swallowed by the caller.
     """
     try:
-        from engines.CodingEngine import lsp_nav
+        from tools.coding_lib import lsp_nav
 
-        if not getattr(lsp_nav, "pathlib", None):
-            import pathlib as _pathlib
-
-            lsp_nav.pathlib = _pathlib
         requestor = lsp_nav.minagent_requestor(project)
         if requestor is None:
             return None
@@ -82,7 +75,7 @@ def _nav_lsp(project: Path):
 
 
 def _navigator(project: Path, *, lsp: bool = True):
-    from engines.CodingEngine.graph import build_navigator
+    from tools.coding_lib.graph import build_navigator
 
     return build_navigator(
         str(project), use_cache=True, exclude=(), lsp=_nav_lsp(project) if lsp else None

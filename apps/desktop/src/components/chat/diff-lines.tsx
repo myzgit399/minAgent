@@ -3,12 +3,15 @@
 import * as React from 'react'
 import type { BundledLanguage, ShikiTransformer, ThemedToken } from 'shiki'
 
+import { useStore } from '@nanostores/react'
+
 import { chunkLines, type LineChunk, useFixedRowWindow } from '@/components/chat/fixed-row-window'
 import { exceedsHighlightBudget, SHIKI_THEME } from '@/components/chat/shiki-highlighter'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useSeenOnce } from '@/hooks/use-seen-once'
 import { shikiLanguageForFilename } from '@/lib/markdown-code'
 import { cn } from '@/lib/utils'
+import { $lineWindow, lineWindowCss } from '@/store/line-window'
 
 /**
  * Renders a unified diff for a tool's file edit. Two paths share one parse:
@@ -65,7 +68,7 @@ const PREVIEW_OVERSCAN_LINES = 400
 // the page (no scroll-trap); `overscroll-x-contain` keeps a trackpad's sideways
 // overscroll on long code lines from firing browser back/forward navigation.
 const DIFF_BOX_CLASS =
-  '-mx-1.5 -mb-1.5 max-h-[12rem] max-w-none min-w-0 overflow-auto overscroll-x-contain overscroll-y-auto font-mono text-[0.7rem] leading-relaxed text-(--ui-text-secondary)'
+  '-mx-1.5 -mb-1.5 max-h-[12rem] max-w-none min-w-0 overflow-auto overscroll-x-contain overscroll-y-auto font-mono text-[0.7rem] leading-[var(--conversation-line-height)] text-(--ui-text-secondary)'
 
 function diffKind(line: string): DiffKind {
   if (line.startsWith('+') && !line.startsWith('+++')) {
@@ -615,6 +618,7 @@ export function FileDiffPanel({
   // the visible rows but still tokenize the whole diff.
   const boxRef = React.useRef<HTMLDivElement>(null)
   const seen = useSeenOnce(boxRef, canHighlight && !windowed)
+  const lineWindow = useStore($lineWindow)
 
   // Windowed: we own fixed-height rows and render only the visible chunks, so a
   // large diff never mounts every line (TokenizedDiffBody still tokenizes the
@@ -642,8 +646,16 @@ export function FileDiffPanel({
   )
 
   if (!windowed) {
+    // Tool-card file window: show at most the shared display line window of
+    // rows with internal scroll (not truncation). The base `max-h-[12rem]` is
+    // overridden by the inline style; `/setlines 0` removes the clamp entirely.
     return (
-      <div className={cn(DIFF_BOX_CLASS, className)} data-slot="file-diff-panel" ref={boxRef}>
+      <div
+        className={cn(DIFF_BOX_CLASS, className)}
+        data-slot="file-diff-panel"
+        ref={boxRef}
+        style={{ maxHeight: lineWindowCss(lineWindow) }}
+      >
         {compactBody}
       </div>
     )

@@ -19,7 +19,6 @@ import { hostHas } from '@/lib/host-capabilities'
 import { isLoopbackPreviewUrl, openPreviewTargetInBrowser, remoteHtmlPreviewDocument } from '@/lib/local-preview'
 import { isRemoteGateway } from '@/lib/media'
 import { queryClient } from '@/lib/query-client'
-import { saveHermesConfig } from '@/hermes'
 import {
   addAnnotatePin,
   beginAnnotateMode,
@@ -391,34 +390,6 @@ export function PreviewPane({
   const [currentUrl, setCurrentUrl] = useState(target.url)
   const liveUrlRef = useRef(currentUrl)
   liveUrlRef.current = currentUrl
-
-  const useWpsLogin = useCallback(async () => {
-    if (!tabId) {
-      return
-    }
-    try {
-      const sid = await window.hermesDesktop?.getPreviewWpsSid?.({
-        partition: previewPartition,
-        url: liveUrlRef.current
-      })
-      if (!sid) {
-        notify({ kind: 'error', message: copy.wpsLoginMissing ?? 'No wps_sid found' })
-        return
-      }
-      await saveHermesConfig({
-        providers: {
-          wps_lingxi: {
-            api: 'https://lingxi.kdocs.cn',
-            api_key: sid,
-            default_model: 'deepseek-v4.1-flash'
-          }
-        }
-      }, undefined)
-      notify({ kind: 'success', message: copy.wpsLoginSaved ?? 'WPS 灵犀 login updated' })
-    } catch (err) {
-      notifyError(err, copy.wpsLoginMissing ?? 'Could not read WPS login')
-    }
-  }, [copy.wpsLoginMissing, copy.wpsLoginSaved, previewPartition, tabId])
 
   // The guest-creation effect below deliberately omits target.url from its
   // deps (it reuses the guest across navigations — see #120265), so it reads
@@ -1226,6 +1197,14 @@ export function PreviewPane({
     webview.setAttribute('partition', previewPartition)
     webview.setAttribute('src', initialUrl)
     webview.setAttribute('webpreferences', 'contextIsolation=yes,nodeIntegration=no,sandbox=yes')
+    // Page-initiated popups (`<a target=_blank>`, `<form target=_blank>` e.g.
+    // Taobao's search, JS `window.open`) are silently dropped without this
+    // attribute — the guest's `setWindowOpenHandler` never even fires. With
+    // it, main installs a guest handler that always denies the OS window and
+    // navigates admitted http(s) URLs in this same tab (see
+    // installPreviewGuestPreload in main.ts). The host's CVE-2026-70608
+    // deny-all posture is unchanged.
+    webview.setAttribute('allowpopups', '')
 
     // The guest preload (main.ts installs it on this partition) forwards a
     // clicked `_blank` anchor here. Admission is our side of the contract —
@@ -1624,7 +1603,6 @@ export function PreviewPane({
             onToggleConsole={() => consoleState.setOpen(open => !open)}
             onToggleDevTools={toggleDevTools}
             onToggleProxy={tabId && proxyUrl ? () => setPreviewTabProxy(tabId, !proxyEnabled) : undefined}
-            onUseWpsLogin={tabId ? () => void useWpsLogin() : undefined}
             proxyEnabled={proxyEnabled}
             tabId={tabId}
             url={currentUrl}

@@ -140,6 +140,10 @@ class CLIInitMixin:
         self.bell_on_prompt = display.get("bell_on_prompt", False)  # bell when a blocking modal opens
         self.show_reasoning = display.get("show_reasoning", True)
         self.reasoning_full = display.get("reasoning_full", False)
+        # Shared display line window for reasoning recap + inline file-edit diff (`/setlines N`).
+        self.line_window = max(int(display.get("line_window", 10) or 0), 0)
+        from agent.display import set_line_window
+        set_line_window(self.line_window)
         _configure_output_history(
             enabled=display.get("persistent_output", True),
             max_lines=display.get("persistent_output_max_lines", 200),

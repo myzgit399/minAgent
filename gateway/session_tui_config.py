@@ -112,6 +112,17 @@ def _set_display(cfg, key, value):
             raise RuntimeStoreError('invalid_params')
         display['skin'] = value.strip()
         return {'value': value.strip()}, ('display.skin',)
+    if key == 'line_window':
+        # Shared display line window for the CLI and desktop thinking/file
+        # panels. 0 = unlimited; a positive integer = that many rows.
+        try:
+            n = int(raw)
+        except (TypeError, ValueError):
+            raise RuntimeStoreError('invalid_params')
+        if n < 0:
+            raise RuntimeStoreError('invalid_params')
+        display['line_window'] = n
+        return {'value': str(n)}, ('display.line_window',)
     raise RuntimeStoreError('invalid_params')
 
 

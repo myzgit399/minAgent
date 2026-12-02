@@ -20,6 +20,9 @@ import {
   bucketTabsFor,
   currentSessionId,
   drawerShowsTab,
+  isWorkspaceTab,
+  type OwnerIdentity,
+  ownedTabsFor,
   ownerIdentity,
   type PreviewOwner,
   setPendingRuntime
@@ -406,7 +409,10 @@ export function previewTabsFor(owner: PreviewOwner = $focusedStoredSessionId.get
     return $previewTabs.get().filter(tab => tab.id === own)
   }
 
-  return bucketTabsFor($previewTabs.get(), ownerIdentity(owner), viewKey, viewKey)
+  // Agent-drive/read scope: the requesting session's OWN tabs. Browser pages
+  // are workspace-visible but never agent-owned — one session's tool must not
+  // drive a page another conversation left open.
+  return ownedTabsFor($previewTabs.get(), ownerIdentity(owner), viewKey, viewKey)
 }
 
 /** Ids of the tabs `owner` may see in ANY profile's rail, for scoping a
@@ -421,7 +427,7 @@ export function previewTabIdsVisibleTo(owner: PreviewOwner): string[] {
     ...Object.entries(tabsByProfile).filter(([key]) => key !== viewKey)
   ]
 
-  return buckets.flatMap(([key, tabs]) => bucketTabsFor(tabs, who, key, viewKey)).map(tab => tab.id)
+  return buckets.flatMap(([key, tabs]) => ownedTabsFor(tabs, who, key, viewKey)).map(tab => tab.id)
 }
 
 /** Tabs the FOCUSED session sees. The layout-tree mirror renders only these,
@@ -471,6 +477,10 @@ export function rekeyPreviewTabsSession(previousId: string, nextId: string): voi
     return
   }
 
+  // Re-key by the current tip: a Browser tab's sessionId is a reuse hint, so
+  // it MUST follow the rotation or the tool that opened the page would lose
+  // it after compression. Visibility is unaffected — `isWorkspaceTab` keeps
+  // every Browser page on screen regardless of which tip owns the hint.
   const owned = (tab: PreviewTab) => currentSessionId(tab.sessionId) === from
 
   const rekey = (tabs: PreviewTab[]) =>
@@ -560,6 +570,10 @@ export function preferredVisibleTabId(): RightRailTabId | null {
  *  tabs follow it into the conversation. Never on a focus change: clicking an
  *  existing session or a side tile must leave the draft's tabs in the draft. */
 export function adoptDraftPreviewTabs(storedSessionId: string): void {
+  // A first send creates a new session. Any explicit-open stamp from a prior
+  // context is stale: leaving it set makes the visible-tabs recomputation
+  // below front an old Browser pane and yank focus off this just-sent chat.
+  clearExplicitPreviewOpen()
   const pending = $pendingRuntimeByTab.get()
   // A tab a live runtime opened before its stored id is that runtime's, not
   // the draft's.
@@ -907,8 +921,42 @@ function mintBrowserTabId(): RightRailTabId {
  *  ask for (the strip's "+"), the way they are in a real browser. `tabs` is
  *  the opening session's visible set: another session's Browser is never
  *  taken over. */
-function browserTabFor(tabs: readonly PreviewTab[]): PreviewTab | undefined {
+function browserTabFor(tabs: readonly PreviewTab[], opener?: OwnerIdentity): PreviewTab | undefined {
   const active = tabs.find(tab => tab.id === $rightRailActiveTabId.get())
+  const pending = $pendingRuntimeByTab.get()
+  const isMine = (tab: PreviewTab) => {
+    if (opener?.sessionId != null) {
+      return currentSessionId(tab.sessionId) === currentSessionId(opener.sessionId)
+    }
+    if (opener?.runtimeId != null) {
+      return pending.get(tab.id) === opener.runtimeId
+    }
+    // No stored id and no runtime: the draft on screen owns ownerless tabs
+    // that no runtime has claimed.
+    return tab.sessionId == null && !pending.has(tab.id)
+  }
+
+  // Prefer the browser this session actually opened. Browser tabs are
+  // workspace-VISIBLE (every session sees them) but session-DISTINCT for
+  // navigation: a new session's URL open must not navigate the page another
+  // conversation left on screen.
+  const mine = tabs.filter(isBrowserTab).filter(isMine)
+  const activeMine = mine.find(tab => tab.id === active?.id)
+  if (activeMine) {
+    return activeMine
+  }
+  const mineLast = mine.findLast(Boolean)
+  if (mineLast) {
+    return mineLast
+  }
+
+  // No cross-session/cross-runtime reuse. A session or runtime with its own
+  // identity gets its own Browser (or a fresh one) and never navigates a page
+  // left by another conversation. Only an unclaimed draft tab falls back to
+  // any browser on screen.
+  if (opener?.sessionId != null || opener?.runtimeId != null) {
+    return mineLast
+  }
 
   return active && isBrowserTab(active) ? active : tabs.findLast(isBrowserTab)
 }
@@ -978,16 +1026,12 @@ export function openPreview(
   // Reuse never crosses runtimes: with no stored id yet, the runtime decides
   // which ownerless tabs are this opener's (its own pending ones, or the
   // draft's when it is the draft on screen).
-  const visible = bucketTabsFor(
-    current,
-    ownerIdentity({ profile, runtimeId: owner === null ? runtimeId : null, sessionId: owner }),
-    viewKey,
-    viewKey
-  )
+  const who = ownerIdentity({ profile, runtimeId: owner === null ? runtimeId : null, sessionId: owner })
+  const visible = bucketTabsFor(current, who, viewKey, viewKey)
 
   const existing =
     target.kind === 'url'
-      ? browserTabFor(visible)
+      ? browserTabFor(visible, who)
       : target.kind === 'file'
         ? fileTabFor(visible, target)
         : current.find(tab => tab.id === previewTabId(target))
@@ -997,10 +1041,18 @@ export function openPreview(
 
   const tab: PreviewTab = {
     id,
+    // `pinned` stays an explicit USER choice. Browser tabs are workspace-owned
+    // by virtue of their `kind: 'url'` target (`isWorkspaceTab`), which needs
+    // no storage migration and keeps the pin menu honest.
     pinned: Boolean(existing?.pinned),
     // An artifact is one tab per artifact; opening it from another session
     // re-owns it, or the session that just asked for it would not see it.
-    sessionId: (existing?.pinned ? existing.sessionId : owner) ?? undefined,
+    // A reused browser tab keeps its owner as metadata only — visibility is
+    // governed by `isWorkspaceTab`, not by this field.
+    sessionId:
+      target.kind === 'url'
+        ? (existing?.sessionId ?? owner ?? undefined)
+        : (existing?.pinned ? existing.sessionId : owner) ?? undefined,
     target: withRenderMode(target, existing?.target)
   }
 
@@ -1086,6 +1138,8 @@ export function newBrowserTab(): RightRailTabId {
   recordFeatureUse('browser_pane')
   $previewTabs.set([
     ...$previewTabs.get(),
+    // The sessionId is only a REUSE hint (which browser a chat tool navigates
+    // next); visibility and lifetime are workspace-scoped via `isWorkspaceTab`.
     { id, pinned: false, sessionId: currentSessionId($focusedStoredSessionId.get()) ?? undefined, target: blankPage() }
   ])
   noteExplicitPreviewOpen(id)
@@ -1138,6 +1192,8 @@ export function openBrowserLinkInNewTab(url: string, afterTabId?: null | string)
     pinned: false,
     ...(spawnedFrom?.proxy ? { proxy: true } : {}),
     sessionId: currentSessionId($focusedStoredSessionId.get()) ?? undefined,
+    // Workspace-owned: a link opened from a page stays visible across
+    // session switches despite carrying this reuse hint.
     target: { kind: 'url', label: browserTabLabel(href), source: href, url: href }
   }
 
@@ -1172,6 +1228,8 @@ export function openBrowserPadTab(url: string, proxy = false): RightRailTabId {
     pinned: false,
     ...(proxy ? { proxy: true } : {}),
     sessionId: currentSessionId($focusedStoredSessionId.get()) ?? undefined,
+    // Workspace-owned: a browser pad outlives the conversation that asked
+    // for it despite carrying this reuse hint.
     target: { kind: 'url', label: browserTabLabel(href), source: href, url: href }
   }
 
@@ -1219,7 +1277,9 @@ export function setPreviewTabProxy(tabId: string, enabled: boolean): void {
  *  is on screen, and its tabs live in its own profile's bucket. */
 export function prunePreviewTabsForSession(sessionId: string): void {
   const doomed = currentSessionId(sessionId)
-  const keep = (tab: PreviewTab) => tab.pinned || currentSessionId(tab.sessionId) !== doomed
+  // Workspace tabs (pins and Browser pages) survive a conversation deletion:
+  // the sessionId on a Browser tab is only a reuse hint, not an owner.
+  const keep = (tab: PreviewTab) => isWorkspaceTab(tab) || currentSessionId(tab.sessionId) !== doomed
   let backgroundChanged = false
 
   for (const [key, tabs] of Object.entries(tabsByProfile)) {
@@ -1402,7 +1462,9 @@ export function closeAgentPreview(owner: PreviewOwner, candidates: string[]): vo
     return
   }
 
-  closeRightRailTabs(new Set(visible.filter(tab => !tab.pinned).map(tab => tab.id)))
+  // Only session-owned tabs are an agent's to close. Browser pages and pins
+  // belong to the workspace and outlive the conversation that opened them.
+  closeRightRailTabs(new Set(visible.filter(tab => !isWorkspaceTab(tab)).map(tab => tab.id)))
 }
 
 /** Artifact tabs can't outlive the registry they read from, so clearing it

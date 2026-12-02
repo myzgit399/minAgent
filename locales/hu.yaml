@@ -1678,6 +1678,8 @@ slash:
     description: "A veszélyes parancsok tartós jóváhagyási módjának megjelenítése vagy beállítása"
   reasoning:
     description: "Gondolkodási erőfeszítés és megjelenítés kezelése"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "Gyors mód — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
@@ -2780,6 +2782,14 @@ cli:
       valid_display: "Megjelenítés: show, hide"
       valid_scope: "Hatókör:      alapból munkamenet-szintű, a --global kapcsolóval tartós"
       effort_set: "✓ Gondolkodási erőfeszítés beállítva: '{effort}' {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "Használat: /indicator [{styles}]"
       status: "Elfoglaltság-jelző stílusa: {style}"

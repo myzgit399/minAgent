@@ -682,13 +682,11 @@ import { enumerateWindowsFrontToBack, enumerationFailed, readWindowBelow } from 
 import { bindWindowChromeEvents } from './window-chrome-events'
 import { appliedPrimaryWindowRoute, WindowConnectionRouteRegistry } from './window-connection-route'
 import { registerWindowControlIpc, windowControlState } from './window-controls'
-import { registerXGrokIpc } from './xgrok-ipc'
-import { registerXGrokPtyIpc } from './xgrok-pty-ipc'
-import { registerXGrokModelIpc } from './xgrok-model-ipc'
 import { revealAction, shouldFocusToTakeKeyboard } from './window-focus-policy'
 import { isAppSized, registerWindowSizing } from './window-growth'
 import { windowMenuTemplate } from './window-menu'
 import { createWindowOpenHandler } from './window-open-policy'
+import { decidePreviewPopup } from './preview-guest-popup-policy'
 import { installWindowRendererLifecycle } from './window-renderer-lifecycle'
 import { wireWindowReveal } from './window-reveal'
 import {
@@ -11976,13 +11974,45 @@ function installPreviewGuestEscapeHatch() {
  * The preload (preview-guest-preload-entry.ts) never opens anything itself.
  * It forwards a clicked `_blank` anchor to the host renderer via
  * `sendToHost`, and the pane admits the scheme and routes the URL through the
- * audited `hermes:openExternal` channel. Popup requests themselves stay
- * denied-by-omission: the webview has no `allowpopups`, and the
- * `setWindowOpenHandler` contract (GHSA-9f4c-93c8-jc8g) stays side-effect
- * free.
+ * audited `hermes:openExternal` channel.
+ *
+ * Popup clicks are handled below (see the guest `setWindowOpenHandler`): the
+ * webview carries `allowpopups` so a page popup is no longer dropped silent-
+ * ly, and the guest's own handler ALWAYS denies the OS window, navigating an
+ * admitted http(s) URL in the same tab instead. The host's deny-all contract
+ * (GHSA-9f4c-93c8-jc8g) is untouched — no window is ever created from this
+ * path.
  */
 function installPreviewGuestPreload() {
   app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() === 'webview') {
+      // Preview guests are the only `webview` webContents in the app and are
+      // admitted by the partition-scoped attach gate below. Give each one a
+      // deny-all popup handler that turns an admitted popup into an in-place
+      // navigation. Without `allowpopups` on the tag (see preview-pane.tsx)
+      // this handler never fires and every popup click is a dead click.
+      contents.setWindowOpenHandler(details => {
+        const decision = decidePreviewPopup({ url: details.url })
+
+        if (decision.action === 'navigate-in-place') {
+          try {
+            if (!contents.isDestroyed()) {
+              contents.loadURL(decision.url)
+            }
+          } catch {
+            // A guest torn down mid-popup: nothing to navigate. The window
+            // is still denied below, so no side effect escapes.
+          }
+        }
+
+        // Always deny: an OS BrowserWindow is NEVER created from a guest
+        // popup, preserving the CVE-2026-70608 posture.
+        return { action: 'deny' }
+      })
+
+      return
+    }
+
     if (contents.getType() !== 'window') {
       return
     }
@@ -14012,19 +14042,6 @@ ipcMain.handle('hermes:window:openInstance', async (event, options) => {
   return { ok: true }
 })
 registerWindowControlIpc(ipcMain, sender => BrowserWindow.fromWebContents(sender))
-// xGrok: embed the grok-build Rust engine in-process (via koffi). Output lines
-// are relayed to the renderer as `xgrok:line`.
-registerXGrokIpc(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null)
-// xGrok PTY: run the real Grok Build TUI in a pseudo-terminal for full feature
-// parity with standalone `grok` (tools, approvals, slash commands, plan mode).
-const xgrokPty = registerXGrokPtyIpc(ipcMain, {
-  isWindows: IS_WINDOWS,
-  resourcesPath: () => process.resourcesPath,
-  findOnPath,
-  rememberLog
-})
-// xGrok model catalog + per-model proxy policy (reuses minAgent's config).
-registerXGrokModelIpc(ipcMain, { rememberLog, api: request => handleHermesApiRequest(request) })
 ipcMain.handle('hermes:window:openBrowser', async (_event, tabId) => {
   if (typeof tabId !== 'string' || !tabId.trim()) {
     return { ok: false, error: 'invalid-tab-id' }
@@ -18040,7 +18057,6 @@ app.on('before-quit', event => {
   // Kill open PTYs before environment teardown to avoid the node-pty#904
   // ThreadSafeFunction SIGABRT race.
   terminalIpc.disposeAllTerminalSessions()
-  xgrokPty.disposeAll()
 
   void backendShutdown.run()
 })

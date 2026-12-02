@@ -249,6 +249,10 @@ test('the composer model picker travels as the canonical model mutation, not an 
   // Other preferences, and model flags the mutation has no field for, keep their own route.
   expect(protocol.wire('config.set', protocol.prepare('config.set', { session_id: 's', key: 'busy', value: 'queue' }))).toBe('config.set')
   expect(protocol.wire('config.set', protocol.prepare('config.set', { session_id: 's', key: 'model', value: 'gpt-5 --global' }))).toBe('config.set')
+  // /setlines persists display.line_window via this same gateway route.
+  const lineWindow = protocol.prepare('config.set', { session_id: 's', key: 'line_window', value: '5' })
+  expect(protocol.wire('config.set', lineWindow)).toBe('config.set')
+  expect(lineWindow).toMatchObject({ key: 'line_window', value: '5' })
 })
 
 test('a message-level branch carries its durable boundary row; a whole-chat branch copies everything', () => {

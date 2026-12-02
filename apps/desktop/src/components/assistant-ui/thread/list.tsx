@@ -47,6 +47,8 @@ import { isSecondaryWindow } from '@/store/windows'
 import { MessageRenderBoundary } from '../message-render-boundary'
 import { PendingApprovalStack } from '../tool/approval'
 
+import { FinalTodoSummary } from './final-todo-summary'
+
 import { responseMessageRole, ResponseMessages } from './response-group'
 import { holdSessionSwitching } from './session-switching'
 import { resolveShowEarlierAction, shouldAutoShowEarlier, useTranscriptWindow } from './transcript-window'
@@ -1653,6 +1655,9 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
           ) : (
             rows
           )}
+          {/* Durable final task list pinned to the end of the stream — the
+              composer's live checklist drops out once a turn finishes. */}
+          {!renderEmpty && <FinalTodoSummary />}
           <PendingApprovalStack />
           {/* Browser pads the user opened from the composer live in the
               transcript, under the messages they were reading. */}

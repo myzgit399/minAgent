@@ -630,6 +630,71 @@ export function migratePersistedTree(node: LayoutNode): LayoutNode {
   return { ...node, children: node.children.map(migratePersistedTree) }
 }
 
+/** A pure chat stack: only the conversation (`workspace`) and session tiles (and
+ *  the Browser/file preview tabs they opened) — no chrome like files/terminal. */
+function isPureChatGroup(node: LayoutNode): node is GroupNode {
+  return (
+    node.type === 'group' &&
+    node.panes.every(p => p === 'workspace' || p.startsWith('session-tile:') || p.startsWith('preview-tile:'))
+  )
+}
+
+/**
+ * One-time heal for the "whole window is split top/bottom" state: a VERTICAL
+ * (column) split of exactly two chat stacks — the `workspace` (with the Browser
+ * tabs it collected) over/under a stack of session tiles. That shape is what a
+ * Browser opened from the globe used to produce: it landed in the workspace zone
+ * while the chat being read sat in a session-tile zone, pushing the two apart so
+ * the window was cut in half instead of showing one strip of tabs.
+ *
+ * Collapse the pair into ONE group — every pane becomes a tab in a single strip
+ * and the top zone's active tab stays in front. Only this exact chat-vs-chat
+ * stack is merged; a deliberate split of two files, a side-by-side, or a
+ * rail/terminal column is left untouched. Applied ONCE per install (see
+ * `healStackedChatWindow` in store.ts) so a split the user makes on purpose
+ * afterwards survives the next reload.
+ */
+export function mergeStackedChatWindow(node: LayoutNode): LayoutNode {
+  const walk = (n: LayoutNode): LayoutNode => {
+    if (n.type === 'group') {
+      return n
+    }
+
+    const withChildren = { ...n, children: n.children.map(walk) }
+
+    if (withChildren.orientation !== 'column' || withChildren.children.length !== 2) {
+      return withChildren
+    }
+
+    const [top, bottom] = withChildren.children
+
+    if (!isPureChatGroup(top) || !isPureChatGroup(bottom)) {
+      return withChildren
+    }
+
+    const topHasWorkspace = top.panes.includes('workspace')
+    const bottomHasWorkspace = bottom.panes.includes('workspace')
+    const topHasTile = top.panes.some(p => p.startsWith('session-tile:'))
+    const bottomHasTile = bottom.panes.some(p => p.startsWith('session-tile:'))
+
+    if (!((topHasWorkspace && bottomHasTile) || (bottomHasWorkspace && topHasTile))) {
+      return withChildren
+    }
+
+    const panes = [...top.panes, ...bottom.panes.filter(p => !top.panes.includes(p))]
+
+    return {
+      type: 'group',
+      id: top.id,
+      panes,
+      active: top.active,
+      tabStrip: top.tabStrip
+    }
+  }
+
+  return walk(node)
+}
+
 export function isLayoutNode(value: unknown): value is LayoutNode {
   if (!value || typeof value !== 'object') {
     return false

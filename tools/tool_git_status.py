@@ -1,6 +1,6 @@
 """Native git status tool.
 
-Thin wrapper over ``engines.CodingEngine.gitstatus.status`` (in-process,
+Thin wrapper over ``tools.coding_lib.gitstatus.status`` (in-process,
 read-only via ``git status --porcelain=v2``). Entry lists are capped so a
 dirty monorepo cannot flood the model's context.
 """
@@ -30,7 +30,7 @@ def _resolve_project(raw: str) -> Path:
 def git_status_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
     try:
         project = _resolve_project(str(args.get("project_path") or ""))
-        from engines.CodingEngine.gitstatus import status
+        from tools.coding_lib.gitstatus import status
 
         timeout = float(args.get("timeout_seconds") or 30.0)
         report = status(project, timeout=timeout)

@@ -518,11 +518,13 @@ describe('preview session scoping (#73890)', () => {
         { target: PreviewTarget }[]
       >
 
-      expect(paths(stored['prof-del-x'] ?? [])).toEqual(['/work/x-pinned.html', '/work/x-other.html'])
+      // The conversation's file tab is pruned; its Browser page survives — it
+      // belongs to the workspace, not to the deleted conversation.
+      expect(paths(stored['prof-del-x'] ?? [])).toEqual(['/work/x-pinned.html', 'https://x.example', '/work/x-other.html'])
       expect(paths(stored['prof-del-y'] ?? [])).toEqual(['/work/y.html'])
 
       setPreviewScope('prof-del-x')
-      expect(paths($previewTabs.get())).toEqual(['/work/x-pinned.html', '/work/x-other.html'])
+      expect(paths($previewTabs.get())).toEqual(['/work/x-pinned.html', 'https://x.example', '/work/x-other.html'])
     } finally {
       setPreviewScope('default')
       dropPreviewTabsForProfile('prof-del-x')
@@ -536,16 +538,17 @@ describe('preview session scoping (#73890)', () => {
     expect($previewTabs.get().map(tab => tab.sessionId)).toEqual([undefined, undefined])
 
     // Focus moving elsewhere — an existing session clicked in the sidebar, or
-    // a side tile — must not take the draft's tabs with it.
+    // a side tile — must not take the draft's FILE tab with it. Its Browser
+    // page is workspace-owned and stays visible in every session of the bucket.
     $selectedStoredSessionId.set('existing-x')
-    expect($visiblePreviewTabs.get()).toHaveLength(0)
+    expect(paths($visiblePreviewTabs.get())).toEqual(['about:blank'])
 
     const previousTree = $layoutTree.get()
 
     try {
       $layoutTree.set(group(['workspace', 'session-tile:tile-t'], { active: 'session-tile:tile-t', id: 'grp-draft' }))
       noteActiveTreeGroup('grp-draft')
-      expect($visiblePreviewTabs.get()).toHaveLength(0)
+      expect(paths($visiblePreviewTabs.get())).toEqual(['about:blank'])
     } finally {
       noteActiveTreeGroup(null)
       $layoutTree.set(previousTree)
@@ -666,6 +669,8 @@ describe('preview session scoping (#73890)', () => {
     const aTab = $previewTabs.get()[0]!.id
     const fromB = { runtimeId: 'rt-pend-b', sessionId: null }
 
+    // Browser pages are workspace-VISIBLE (see $visiblePreviewTabs), but
+    // agent scope stays per-session: B cannot read/drive A's page.
     expect(previewTabsFor(fromB)).toEqual([])
     expect(previewTabIdsVisibleTo(fromB)).toEqual([])
 
@@ -676,13 +681,15 @@ describe('preview session scoping (#73890)', () => {
     expect(bTab).toBeDefined()
 
     closeAgentPreview(fromB, [])
-    expect($previewTabs.get().map(tab => tab.id)).toEqual([aTab])
+    // An agent's "close all" leaves workspace Browser pages alone — both
+    // runtimes' pages survive it.
+    expect($previewTabs.get().map(tab => tab.id).sort()).toEqual([aTab, bTab].sort())
 
     // A's own stored id binding still adopts the tab B left alone.
     publishSessionState('rt-pend-a', createClientSessionState('stored-pend-a'))
 
     try {
-      expect($previewTabs.get()[0]?.sessionId).toBe('stored-pend-a')
+      expect($previewTabs.get().find(tab => tab.id === aTab)?.sessionId).toBe('stored-pend-a')
     } finally {
       dropSessionState('rt-pend-a')
     }
@@ -715,35 +722,60 @@ describe('preview session scoping (#73890)', () => {
 
       expect($visiblePreviewTabs.get().map(tab => tab.id)).toEqual([pendingTab])
 
-      // A fresh draft: no runtime on screen yet.
+      // A fresh draft: no runtime on screen yet. Its own file tab is hidden,
+      // but the Browser page stays on screen (workspace-owned).
       $activeSessionId.set(null)
-      expect($visiblePreviewTabs.get()).toEqual([])
+      expect(paths($visiblePreviewTabs.get())).toEqual(['https://pending.example'])
 
       openPreview(fileTarget('/work/draft-own.html'))
-      expect(paths($visiblePreviewTabs.get())).toEqual(['/work/draft-own.html'])
+      expect(paths($visiblePreviewTabs.get()).sort()).toEqual(['/work/draft-own.html', 'https://pending.example'].sort())
 
-      // Another runtime on screen sees neither the first runtime's tab.
+      // Another runtime on screen sees the Browser page but not the first
+      // runtime's session-owned file tab (there is none here).
       $activeSessionId.set('rt-other')
-      expect($visiblePreviewTabs.get().map(tab => tab.id)).not.toContain(pendingTab)
+      expect(paths($visiblePreviewTabs.get())).toContain('https://pending.example')
 
       // The runtime that opened it still does.
       $activeSessionId.set('rt-shown')
-      expect($visiblePreviewTabs.get().map(tab => tab.id)).toContain(pendingTab)
+      expect(paths($visiblePreviewTabs.get())).toContain('https://pending.example')
     } finally {
       $activeSessionId.set(null)
     }
   })
 
-  it('owns a strip "+" Browser by the focused session, never adopting it elsewhere', () => {
+  it('keeps already-open web pages visible when a NEW session is created', () => {
+    // Reproduces the reported bug: a conversation with several open web pages,
+    // then the user clicks "new session". The new session must not create a
+    // fresh browser tab strip or hide the pages that were already open.
+    $selectedStoredSessionId.set('sess-existing')
+    openPreview(urlTarget('https://docs.example/guide'))
+    openBrowserLinkInNewTab('https://news.example', $previewTabs.get()[0]!.id)
+    openBrowserPadTab('https://pad.example')
+    const before = $previewTabs.get().map(tab => tab.id)
+    expect(before).toHaveLength(3)
+
+    // A brand-new session with no stored id yet (exactly a fresh draft).
+    $selectedStoredSessionId.set(null)
+    $activeSessionId.set(null)
+
+    const visible = paths($visiblePreviewTabs.get())
+    expect(visible).toEqual(['https://docs.example/guide', 'https://news.example', 'https://pad.example'])
+    // No new tabs were minted by the session switch.
+    expect($previewTabs.get().map(tab => tab.id)).toEqual(before)
+  })
+
+  it('keeps a strip "+" Browser visible across sessions, never adopting it elsewhere', () => {
     $selectedStoredSessionId.set('sess-x')
     newBrowserTab()
     const id = $previewTabs.get()[0]!.id
 
+    // The sessionId is only a reuse hint; visibility is workspace-scoped.
     expect($previewTabs.get()[0]?.sessionId).toBe('sess-x')
     expect($visiblePreviewTabs.get().map(tab => tab.id)).toEqual([id])
 
     $selectedStoredSessionId.set('sess-y')
-    expect($visiblePreviewTabs.get()).toHaveLength(0)
+    // The page stays on screen in the new session — exactly what the fix is for.
+    expect($visiblePreviewTabs.get().map(tab => tab.id)).toEqual([id])
     expect($previewTabs.get()[0]?.sessionId).toBe('sess-x')
   })
 
@@ -762,7 +794,8 @@ describe('preview session scoping (#73890)', () => {
     })
 
     $selectedStoredSessionId.set('sess-a')
-    expect(paths($visiblePreviewTabs.get())).toEqual(['https://a.example'])
+    // Both Browser pages are workspace-visible; sess-a's own is still intact.
+    expect(paths($visiblePreviewTabs.get())).toEqual(['https://a.example', 'https://b.example'])
   })
 
   it('opens for an explicit owner without touching the focused drawer', () => {

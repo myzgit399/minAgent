@@ -355,7 +355,6 @@ export const en: Translations = {
     loading: 'Loading…',
     notSet: 'Not set',
     refresh: 'Refresh',
-    programming: 'Programming',
     web: 'Web',
     newWebPage: 'New page',
     openInNewTab: 'Open in new tab',

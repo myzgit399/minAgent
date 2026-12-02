@@ -16,6 +16,23 @@ def _display(home):
 
 
 @pytest.mark.platforms("linux")
+def test_line_window_persists_and_is_rejected_when_negative(tmp_path):
+    """`/setlines N` writes display.line_window; 0 = unlimited; negative rejected."""
+    with owner(tmp_path) as (home, peer, desc):
+        async def probe():
+            async with websocket(home, desc) as ws:
+                for value, reported in [('0', '0'), ('2', '2'), ('10', '10')]:
+                    result = await rpc(ws, 'config.set', key='line_window', value=value)
+                    assert result.get('result') == {'key': 'line_window', 'value': reported}, result
+                assert _display(home)['line_window'] == 10
+                assert (await rpc(ws, 'config.get', key='line_window'))['result']['value'] == 10
+                bad = await rpc(ws, 'config.set', key='line_window', value='-1')
+                assert bad.get('error', {}).get('message') == 'invalid_params', bad
+                assert _display(home)['line_window'] == 10
+        asyncio.run(probe())
+
+
+@pytest.mark.platforms("linux")
 def test_display_preferences_theme_and_indicator_persist_to_the_profile(tmp_path):
     with owner(tmp_path) as (home, peer, desc):
         async def probe():

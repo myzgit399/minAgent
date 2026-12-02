@@ -1,6 +1,6 @@
 """Native git worktree tools (create / list / remove / gc / usage).
 
-Thin, lazy wrappers over ``engines.CodingEngine.worktree.WorktreeManager``.
+Thin, lazy wrappers over ``tools.coding_lib.worktree.WorktreeManager``.
 Importing this module only registers schemas; the engine is imported inside
 each handler, so the worktree machinery is loaded on first use, not at boot.
 
@@ -37,14 +37,14 @@ def _resolve_project(raw: str) -> Path:
 
 
 def _managed_root(manager: Any) -> Path:
-    from engines.CodingEngine.worktree import WORKTREE_DIR_SUFFIX
+    from tools.coding_lib.worktree import WORKTREE_DIR_SUFFIX
 
     return (manager.parent / f"{manager.repo.name}{WORKTREE_DIR_SUFFIX}").resolve()
 
 
 def _manager(project_path: str) -> Any:
     """Build a WorktreeManager after asserting its root is outside the repo."""
-    from engines.CodingEngine.worktree import WorktreeManager
+    from tools.coding_lib.worktree import WorktreeManager
 
     manager = WorktreeManager(_resolve_project(str(project_path or "")))
     root = _managed_root(manager)
@@ -85,7 +85,7 @@ def _resolve_target(manager: Any, name_or_path: Any) -> Path:
 
 def _dirty_paths(path: Path) -> list[str]:
     """Uncommitted paths in a worktree; an unreadable status fails closed."""
-    from engines.CodingEngine.gitstatus import status
+    from tools.coding_lib.gitstatus import status
 
     report = status(path, timeout=30)
     if not report.ok:

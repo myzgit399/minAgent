@@ -173,70 +173,6 @@ def dashscope_multipliers() -> dict[str, float]:
     return _cached("dashscope", _discover_dashscope)
 
 
-def wps_lingxi_multipliers() -> dict[str, float]:
-    """Per-model multipliers from WPS 灵犀's ``sessions/plans`` endpoint.
-
-    WPS exposes its live model catalog together with a ``multiplier`` string
-    like ``0.40x`` / ``～0.12x``. We read it read-only with the configured
-    ``wps_sid`` cookie (no token is logged). Returns ``{}`` on any failure.
-    """
-    return _cached("wps_lingxi", _discover_wps_lingxi)
-
-
-def _discover_wps_lingxi() -> dict[str, float]:
-    try:
-        from providers import get_provider_profile
-
-        profile = get_provider_profile("wps_lingxi")
-        if profile is None:
-            return {}
-        # Resolve the same key the picker uses without importing CLI internals.
-        api_key = os.environ.get("WPS_LINGXI_SID") or os.environ.get("WPS_LINGXI_COOKIE") or ""
-        if not api_key:
-            path = _config_path()
-            if path is not None:
-                import yaml
-
-                raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-                entry = (raw.get("providers") or {}).get("wps_lingxi") or {}
-                api_key = str(entry.get("api_key") or "")
-        if not api_key:
-            return {}
-        from plugins.model_providers.wps_lingxi.transport import (
-            MODELS_CACHE_PATH, UA, _cookie_parts,
-        )
-        import httpx
-
-        cookie, _, _ = _cookie_parts(api_key)
-        base = str(getattr(profile, "base_url", "") or "https://lingxi.kdocs.cn").rstrip("/")
-        resp = httpx.get(
-            base + MODELS_CACHE_PATH,
-            headers={"Cookie": cookie, "User-Agent": UA, "Accept": "application/json"},
-            timeout=6.0,
-        )
-        if resp.status_code != 200:
-            return {}
-        data = resp.json()
-        models = (data.get("data") or {}).get("models") or []
-        out: dict[str, float] = {}
-        for model in models:
-            if not isinstance(model, dict):
-                continue
-            key = model.get("key")
-            mult = str(model.get("multiplier") or "").strip()
-            match = re.search(r"([0-9]+(?:\.[0-9]+)?)", mult)
-            if isinstance(key, str) and match:
-                try:
-                    value = float(match.group(1))
-                except ValueError:
-                    continue
-                if value > 0:
-                    out[key] = value
-        return out
-    except Exception:
-        return {}
-
-
 def _discover_dashscope() -> dict[str, float]:
     from hermes_cli.qwen_catalog import dashscope_token_multipliers
 
@@ -258,8 +194,8 @@ def apply_multipliers(
     MiniAgent and Grok Build are static-catalog consumers: multipliers come
     ONLY from ``model_multipliers`` in config.yaml (written by the
     ``Refresh-LLMs`` skill).  Provider/registry discovery is never run from a
-    picker, so no CodeBuddy sqlite read, no models.dev registry and no WPS
-    HTTP probe happens here.  ``cached_only`` is kept for signature parity.
+    picker, so no CodeBuddy sqlite read and no models.dev registry probe
+    happens here.  ``cached_only`` is kept for signature parity.
     """
     try:
         from hermes_cli.model_catalog_static_config import static_only
@@ -269,12 +205,11 @@ def apply_multipliers(
 
     if offline:
         overrides = config_multipliers()
-        codebuddy = dashscope = wps = {}
+        codebuddy = dashscope = {}
     else:
         overrides = _cached("config", config_multipliers)
         codebuddy = codebuddy_multipliers()
         dashscope = dashscope_multipliers()
-        wps = wps_lingxi_multipliers()
 
     annotated: list[dict] = []
     for row in rows:
@@ -293,7 +228,6 @@ def apply_multipliers(
             if number > 0:
                 candidates[str(mid)] = number
         candidates.update(dashscope)
-        candidates.update(wps)
         candidates.update(row.get("token_multipliers") or {})
         candidates.update(codebuddy)
 
@@ -337,7 +271,6 @@ def all_labels() -> dict[str, str]:
     else:
         merged: dict[str, float] = {}
         merged.update(_cached("dashscope", _discover_dashscope))
-        merged.update(wps_lingxi_multipliers())
         merged.update(codebuddy_multipliers())
         overrides = _cached("config", config_multipliers)
     for key, value in overrides.items():

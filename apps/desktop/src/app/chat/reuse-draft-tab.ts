@@ -20,6 +20,7 @@ import { $sessionStates, $sessionTiles, focusOpenSession, type SessionTile } fro
 
 import { mainChatOccupied } from '../open-session'
 import { $workspaceIsPage } from '../routes'
+import { requestComposerFocus } from './composer/focus'
 
 const hasQueued = (...keys: (string | undefined)[]): boolean => {
   const queues = $queuedPromptsBySession.get()
@@ -110,11 +111,21 @@ export function frontUntouchedDraftTab(): boolean {
   if (mainIsUntouchedDraft()) {
     revealTreePane('workspace')
     noteActiveTreeGroup(null)
+    // The draft being fronted is the "new session" the user asked for — put
+    // the caret in it, or the click just moves the highlight and typing keeps
+    // landing wherever focus already was.
+    requestComposerFocus('main')
 
     return true
   }
 
   const tile = $sessionTiles.get().find(isUntouchedDraftTile)
 
-  return Boolean(tile && focusOpenSession(tile.storedSessionId) === 'tile')
+  if (tile && focusOpenSession(tile.storedSessionId) === 'tile') {
+    requestComposerFocus(`tile:${tile.storedSessionId}`)
+
+    return true
+  }
+
+  return false
 }

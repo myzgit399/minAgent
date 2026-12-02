@@ -118,7 +118,7 @@ def thought_line(seconds: float | None) -> str:
     return f"\x1b[2;3m∴ {took}{_RST}"
 
 
-_REASONING_PREVIEW_LINES = 10  # classic's post-hoc reasoning box shows this many unless /reasoning full
+_REASONING_PREVIEW_LINES = 10  # default shared display line window set by `/setlines N` (0 = unlimited)
 
 
 def reasoning_text_line(line: str) -> str:
@@ -126,11 +126,14 @@ def reasoning_text_line(line: str) -> str:
     return f"{_DIM}{line}{_RST}"
 
 
-def thought_rows(seconds: float | None, text: str, full: bool) -> list[str]:
-    """A reasoning block printed after the fact (no live stream): dim bar, its text (first 10
-    lines unless ``full``, as classic), then the ``∴ Thought for 3s`` summary."""
+def thought_rows(seconds: float | None, text: str, full: bool, lines_limit: int | None = None) -> list[str]:
+    """A reasoning block printed after the fact (no live stream): dim bar, its text (capped to
+    the shared display line window unless ``full``, as classic), then ``∴ Thought for 3s``."""
+    from agent.display import get_line_window
     lines = (text or "").strip().splitlines()
-    shown = lines if full or len(lines) <= _REASONING_PREVIEW_LINES else lines[:_REASONING_PREVIEW_LINES]
+    limit = get_line_window() if lines_limit is None else lines_limit
+    limit = max(int(limit or 0), 0)
+    shown = lines if full or limit == 0 or len(lines) <= limit else lines[:limit]
     rows = ["", separator(False), *(reasoning_text_line(line) for line in shown)]
     if len(shown) < len(lines):
         rows.append(f"{_DIM}  {t('cli.chat.reasoning_more_lines', count=len(lines) - len(shown))}{_RST}")

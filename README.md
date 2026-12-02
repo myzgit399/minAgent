@@ -16,7 +16,7 @@
   <a href="README.es.md"><img src="https://img.shields.io/badge/Lang-Español-orange?style=for-the-badge" alt="Español"></a>
 </p>
 
-📘 **[minAgent 功能总结（简体中文）](FEATURES.md)** — 内核能力、桌面端、xGrok 集成、模型接入、消息网关、安全与扩展。
+📘 **[minAgent 功能总结（简体中文）](FEATURES.md)** — 内核能力、桌面端、模型接入、消息网关、安全与扩展。
 
 **The self-improving AI agent built by [Nous Research](https://nousresearch.com).** It's the only agent with a built-in learning loop — it creates skills from experience, improves them during use, nudges itself to persist knowledge, searches its own past conversations, and builds a deepening model of who you are across sessions. Run it on a $5 VPS, a GPU cluster, or serverless infrastructure that costs nearly nothing when idle. It's not tied to your laptop — talk to it from Telegram while it works on a cloud VM.
 
@@ -162,20 +162,6 @@ Hermes has two entry points: start the terminal UI with `hermes`, or run the gat
 For the full command lists, see the [CLI guide](https://hermes-agent.nousresearch.com/docs/user-guide/cli) and the [Messaging Gateway guide](https://hermes-agent.nousresearch.com/docs/user-guide/messaging).
 
 ---
-
-## Desktop xGrok pane and the grok engine
-
-The desktop app's **xGrok** tab embeds Grok Build's Rust agent runtime through
-`xai_grok_ffi.dll`, loaded with koffi from `apps/desktop/electron/xgrok-ipc.ts`.
-The engine source is vendored in [`grok-engine/`](grok-engine/) so the DLL can be
-rebuilt from this repository; that directory records the upstream revision and
-the build steps. The compiled DLL and `grok.exe` are not tracked because each is
-larger than GitHub's 100 MB per-file limit. Before packaging the Windows
-installer, copy the koffi dependency into place for electron-builder:
-
-```powershell
-Copy-Item -Recurse -Force apps/desktop/node_modules/koffi apps/desktop/native/koffi
-```
 
 ---
 

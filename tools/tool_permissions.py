@@ -25,7 +25,7 @@ Two actions:
   allow).  ``tool`` is ``read``/``edit``/``command``/``*``; path rules are
   globs where ``*`` stays in a segment and ``**`` crosses, command rules are
   token-boundary prefixes.
-* ``scrub_env`` — show what ``engines.CodingEngine.sandbox.scrub_environment``
+* ``scrub_env`` — show what ``tools.coding_lib.sandbox.scrub_environment``
   would inherit from the current process (allowlisted, non-secret variables
   plus the forced build-hygiene variables).  Keys only, read-only.
 """
@@ -84,8 +84,8 @@ def _parse_rules(raw: Any) -> list:
 def permissions_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
     """Evaluate a permission rule or preview an environment scrub (read-only)."""
     try:
-        from engines.CodingEngine.permissions import PermissionPolicy
-        from engines.CodingEngine.sandbox import scrub_environment
+        from tools.coding_lib.permissions import PermissionPolicy
+        from tools.coding_lib.sandbox import scrub_environment
 
         action = str(args.get("action") or "check").strip().lower()
 
