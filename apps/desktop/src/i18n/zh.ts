@@ -107,7 +107,6 @@ export const zhOverrides = {
     loading: '加载中…',
     notSet: '未设置',
     refresh: '刷新',
-    programming: '编程',
     web: '网页',
     newWebPage: '新网页',
     openInNewTab: '在新tab中打开',

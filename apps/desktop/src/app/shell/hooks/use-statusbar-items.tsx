@@ -29,7 +29,6 @@ import {
   Command,
   FolderOpen,
   Globe,
-  Hash,
   Layers3,
   Loader2,
   Terminal,
@@ -38,14 +37,11 @@ import {
 import { type RuntimeReadinessResult } from '@/lib/runtime-readiness'
 import { resolveSessionTimerSince } from '@/lib/session-timer-since'
 import { cacheHitLabel, contextBarLabel, LiveDuration, tokensPerSecondLabel, usageContextLabel } from '@/lib/statusbar'
-import { rollbackSentence } from '@/lib/update-copy'
 import { formatPercentUsed, formatResetsIn } from '@/lib/usage-percent'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
-import { resolveVersionStatus } from '@/lib/version-status'
 import { requestGatewayForActiveRoute } from '@/store/active-route-request'
 import type { ApprovalModeRequester } from '@/store/approval-mode'
-import { $cloudOwnsUpdates } from '@/store/cloud-updates'
 import { copyFilePath, revealFile, shouldOfferLocalReveal } from '@/store/file-actions'
 import { $freeTierSignInOpen, $freeTierStatus, FREE_TIER_MODEL } from '@/store/free-tier'
 import { openFreeTierSignIn } from '@/store/free-tier-sign-in'
@@ -72,14 +68,6 @@ import { $focusedRuntimeId, $focusedSessionState, $sessionTiles, isSessionRemote
 import { $statusbarHiddenIds } from '@/store/statusbar-prefs'
 import { $subagentsBySession, activeSubagentCount, failedSubagentCount } from '@/store/subagents'
 import { $gatewayRestarting } from '@/store/system-actions'
-import {
-  $backendUpdateApply,
-  $backendUpdateStatus,
-  $desktopVersion,
-  $updateApply,
-  $updateStatus,
-  openUpdateOverlayFor
-} from '@/store/updates'
 import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
 
 import { CRON_ROUTE, SETTINGS_ROUTE, WEBHOOKS_ROUTE } from '../../routes'
@@ -102,30 +90,6 @@ interface StatusbarItemsOptions {
   requestGateway: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>
   statusSnapshot: StatusResponse | null
   toggleCommandCenter: () => void
-}
-
-/** The statusbar row for one update target: the client, or the connected backend. */
-function versionItem(
-  target: 'backend' | 'client',
-  status: ReturnType<typeof resolveVersionStatus>,
-  applying: boolean,
-  toggleLabel: string,
-  hidden = false
-): StatusbarItem {
-  return {
-    className: status.hasUpdate ? 'text-primary hover:text-primary' : undefined,
-    hidden: status.unknown || hidden,
-    icon: applying ? <Loader2 className="size-3 animate-spin" /> : <Hash className="size-3" />,
-    id: `version-${target}`,
-    label: status.label,
-    // Update state is not a preference: hiding it is how a user misses that
-    // they are behind. Listed in the menu, but locked on.
-    lockedVisible: true,
-    onSelect: () => openUpdateOverlayFor(target),
-    title: status.tooltip,
-    toggleLabel,
-    variant: 'action'
-  }
 }
 
 /** The free model a trial runs on, named on the Sign in chip; null for a guest without the trial. */
@@ -202,14 +166,7 @@ export function useStatusbarItems({
   // and comes back when the setup ends.
   const freeTierSignInOpen = useStore($freeTierSignInOpen)
   const trialModel = freeTierTrialModel(freeTier)
-  const updateStatus = useStore($updateStatus)
-  const updateApply = useStore($updateApply)
-  const backendUpdateStatus = useStore($backendUpdateStatus)
-  const backendUpdateApply = useStore($backendUpdateApply)
-  const desktopVersion = useStore($desktopVersion)
   const connection = useStore($connection)
-  const cloudOwnsUpdates = useStore($cloudOwnsUpdates)
-
   // The FOCUSED session (interacted tile, else the primary — the same
   // derivation the titlebar title follows): every session-scoped readout
   // below (workspace cwd, context count, timers, busy pulse) tracks it, so
@@ -435,76 +392,6 @@ export function useStatusbarItems({
     : gatewayDegraded
       ? 'text-amber-600 hover:text-amber-600'
       : 'text-destructive hover:text-destructive'
-
-  const rollbackBody = t.settings.about.channel.rollbackBody
-
-  const clientVersionItem = useMemo<StatusbarItem>(() => {
-    const applying = updateApply.applying || updateApply.stage === 'restart'
-
-    const status = resolveVersionStatus({
-      applying,
-      applyMessage: updateApply.message,
-      behind: updateStatus?.behind ?? 0,
-      branch: updateStatus?.branch,
-      channel: updateStatus?.channel === 'stable' ? 'stable' : 'main',
-      copy,
-      latestTag: updateStatus?.latestTag,
-      remote: connection?.mode === 'remote',
-      restarting: updateApply.stage === 'restart',
-      rollback: rollbackSentence(updateStatus, rollbackBody),
-      sha: updateStatus?.currentSha?.slice(0, 7) ?? null,
-      target: 'client',
-      updateAvailable: updateStatus?.updateAvailable,
-      version: desktopVersion?.appVersion
-    })
-
-    // A Webapp served by Hermes Cloud: Cloud updates it, so there is no version/update pill to open.
-    return versionItem('client', status, applying, copy.toggleVersion, cloudOwnsUpdates.client)
-  }, [
-    cloudOwnsUpdates.client,
-    desktopVersion?.appVersion,
-    connection?.mode,
-    copy,
-    updateApply.applying,
-    updateApply.message,
-    updateApply.stage,
-    updateStatus,
-    rollbackBody
-  ])
-
-  const backendVersionItem = useMemo<StatusbarItem | null>(() => {
-    // Hermes Cloud updates its agents itself: no backend pill, as outside remote mode.
-    if (connection?.mode !== 'remote' || cloudOwnsUpdates.backend) {
-      return null
-    }
-
-    const applying = backendUpdateApply.applying || backendUpdateApply.stage === 'restart'
-
-    const status = resolveVersionStatus({
-      applying,
-      applyMessage: backendUpdateApply.message,
-      behind: backendUpdateStatus?.behind ?? 0,
-      copy,
-      remote: true,
-      restarting: backendUpdateApply.stage === 'restart',
-      rollback: rollbackSentence(backendUpdateStatus, rollbackBody),
-      target: 'backend',
-      updateAvailable: backendUpdateStatus?.updateAvailable,
-      version: statusSnapshot?.version
-    })
-
-    return versionItem('backend', status, applying, copy.toggleBackendVersion)
-  }, [
-    cloudOwnsUpdates.backend,
-    connection?.mode,
-    statusSnapshot?.version,
-    backendUpdateStatus,
-    rollbackBody,
-    backendUpdateApply.applying,
-    backendUpdateApply.message,
-    backendUpdateApply.stage,
-    copy
-  ])
 
   const coreLeftStatusbarItems = useMemo<readonly StatusbarItem[]>(
     () => [
@@ -796,16 +683,12 @@ export function useStatusbarItems({
         toggleLabel: copy.toggleTerminal,
         variant: 'action'
       },
-      clientVersionItem,
-      ...(backendVersionItem ? [backendVersionItem] : [])
     ],
     [
       approvalModeItem,
-      backendVersionItem,
       busy,
       cacheHit,
       chatOpen,
-      clientVersionItem,
       compactConversation,
       contextBar,
       contextBreakdown,

@@ -101,6 +101,7 @@ async def config_get(connection, ref, params):
                 'service_tier': lambda: _service_tier(connection, ref, policy),
                 'daybreak': lambda: {'value': (cfg.get('agent') or {}).get('daybreak') is True},
                 'skin': lambda: {'value': display.get('skin', 'default')},
+                'line_window': lambda: {'value': display.get('line_window', 10)},
                 'theme': lambda: {'value': display.get('tui_theme', 'auto')},
                 'indicator': lambda: {'value': display.get('tui_status_indicator', DEFAULT_INDICATOR_STYLE)},
                 'details_mode': lambda: {'value': display.get('details_mode', 'collapsed')},

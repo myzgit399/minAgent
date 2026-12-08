@@ -27,7 +27,7 @@ supplier; they only read `config.yaml` (minAgent) and `~/.grok/config.toml`
 
 1. Probes each configured provider **once** for its current model ids, using
    the credentials already configured in minAgent (`key_cmd` / API keys).
-2. Re-reads the latest credit multipliers from the local CodeBuddy / WPS 灵犀 /
+2. Re-reads the latest credit multipliers from the local CodeBuddy /
    DashScope product sources.
 3. Merges the result into `config.yaml` — **only** `providers.*.models`,
    `model_multipliers`, and `model_catalog.static_only: true`. All other config

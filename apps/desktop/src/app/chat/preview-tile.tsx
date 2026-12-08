@@ -12,7 +12,7 @@
 
 import { useStore } from '@nanostores/react'
 
-import { findGroup, groupLeafIds } from '@/components/pane-shell/tree/model'
+import { findGroup, findGroupOfPane, groupLeafIds } from '@/components/pane-shell/tree/model'
 import {
   $activeTreeGroup,
   $layoutTree,
@@ -46,6 +46,7 @@ import {
   setPreviewTabPinned
 } from '@/store/preview'
 import { explicitOpenBlocksZone, explicitPreviewOpenTabId, PREVIEW_TILE_PREFIX } from '@/store/preview-explicit'
+import { $focusedTreePaneId, TILE_PANE_PREFIX } from '@/store/session-focus'
 import { canOpenBrowserWindow } from '@/store/windows'
 
 import { paneMirror } from './pane-mirror'
@@ -212,6 +213,25 @@ function PreviewTabLead({ tabId }: { tabId: string }) {
 }
 
 const previewPaneId = (tabId: string) => `${PREVIEW_TILE_PREFIX}:${tabId}`
+
+/** The pane a browser tab should stack beside: the conversation on screen —
+ *  the primary `workspace`, or the `session-tile` the user is chatting in.
+ *  A browser used to anchor to the literal `'workspace'` pane; when the visible
+ *  chat is a session tile (or `workspace` lives in another zone), that dropped
+ *  the new Browser into whatever zone held `workspace` — e.g. a bottom split —
+ *  instead of beside the conversation the globe "+" was clicked from. */
+function focusedChatAnchor(): string {
+  const focused = $focusedTreePaneId.get()
+  const tree = $layoutTree.get()
+
+  // A pane that is not actually in the tree cannot anchor the dock — the
+  // adoption would fall back to "any main-placement zone" again.
+  if (focused && (focused === 'workspace' || focused.startsWith(TILE_PANE_PREFIX)) && tree && findGroupOfPane(tree, focused)) {
+    return focused
+  }
+
+  return 'workspace'
+}
 
 /** The pane a NEW preview tile should stack into: another preview tile already
  *  in the tree, else — when several tabs arrive in one pass (a reload, or a
@@ -399,8 +419,9 @@ const watchPreviewTileMirror = paneMirror<{ id: string }>({
   retainLimit: HIDDEN_LIVE_PREVIEW_LIMIT,
   key: tab => tab.id,
   prefix: PREVIEW_TILE_PREFIX,
-  // A BROWSER tab docks like a session tile — `center` into the workspace
-  // zone — so the globe "+" opens it as a tab that fills the chat window
+  // A BROWSER tab docks like a session tile — `center` into the conversation
+  // zone on screen — so the globe "+" opens it as a tab beside the chat you
+  // are looking at (the primary `workspace`, or the focused session tile)
   // instead of splitting off a side-by-side zone. The FIRST non-browser
   // preview still opens its own zone docked beside main (identical to route
   // tiles — NOT anchored to the file tree, so ⌘J can't take it along). Every
@@ -408,7 +429,7 @@ const watchPreviewTileMirror = paneMirror<{ id: string }>({
   // anchor each opened file split a new zone off the right edge (#93610),
   // turning three file opens into three ever-narrower columns.
   dir: tab => (targetFor(tab.id)?.kind === 'url' ? 'center' : existingPreviewAnchor(tab.id) ? 'center' : 'right'),
-  anchor: tab => (targetFor(tab.id)?.kind === 'url' ? 'workspace' : existingPreviewAnchor(tab.id)),
+  anchor: tab => (targetFor(tab.id)?.kind === 'url' ? focusedChatAnchor() : existingPreviewAnchor(tab.id)),
   minWidth: '22rem',
   title: previewTitle,
   tabLead: tabId => <PreviewTabLead tabId={tabId} />,

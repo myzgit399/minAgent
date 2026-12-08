@@ -25,6 +25,7 @@ export interface GuestClickEvent {
   ctrlKey?: boolean
   isTrusted?: boolean
   metaKey?: boolean
+  preventDefault?: () => void
   shiftKey?: boolean
   target?: unknown
 }
@@ -93,7 +94,15 @@ export function installGuestExternalHandoff(host: GuestHandoffHost): void {
         event.ctrlKey === true ||
         event.metaKey === true
 
+      // `opensNewContext` clicks are handed to the host and the native popup
+      // is suppressed here. This also DEDUPES against the main-process guest
+      // `setWindowOpenHandler` (enabled by `allowpopups` on the webview): a
+      // trusted `_blank` anchor click must not both open an in-app tab here
+      // and navigate the current guest in place there. Forms and JS
+      // `window.open()` have no anchor for this capture listener to see, so
+      // they still reach that handler.
       if (opensNewContext) {
+        event.preventDefault?.()
         host.sendToHost(GUEST_EXTERNAL_CHANNEL, href)
 
         return

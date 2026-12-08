@@ -135,21 +135,7 @@ module.exports = {
     {
       from: 'assets/icon.ico',
       to: 'icon.ico'
-    },
-    // xGrok: the in-process grok-build engine (Rust cdylib) + its FFI loader.
-    ...(process.platform === 'win32' ? [{
-      from: 'native/xgrok/xai_grok_ffi.dll',
-      to: 'xgrok/xai_grok_ffi.dll'
-    }, {
-      from: 'native/koffi',
-      to: 'koffi'
-    }] : []),
-    // xGrok TUI: the real Grok Build CLI, launched in a PTY from the xGrok tab
-    // for full interactive parity (tools, approvals, slash commands, plan mode).
-    ...(process.platform === 'win32' && fs.existsSync(path.join(__dirname, 'native/grok/grok.exe')) ? [{
-      from: 'native/grok/grok.exe',
-      to: 'grok/grok.exe'
-    }] : [])
+    }
   ],
   asar: {
     unpack: ['**/*.node', '**/prebuilds/**', 'dist/**']

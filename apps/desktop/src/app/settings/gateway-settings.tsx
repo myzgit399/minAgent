@@ -41,14 +41,12 @@ import {
   refreshConnectionsRegistry,
   selectConnection
 } from '@/store/connections'
-import { managedUpdatesSupported } from '@/store/managed-updates'
 import { notify, notifyError, readableError } from '@/store/notifications'
 
 import { cloudTeamChanged, reconnectMovedCloudAgent } from './cloud-team-change'
 import { ConnectionsRegistrySection } from './connections-registry'
 import { CONTROL_TEXT } from './constants'
 import { KeychainEncryptionSetting, useKeychainEncryption } from './keychain-encryption-setting'
-import { ManagedUpdatesSection } from './managed-updates-section'
 import { EmptyState, ListRow, Pill, SettingsContent, SettingsSkeleton } from './primitives'
 import { SETTING_IDS, settingElementId } from './settings-manifest'
 import { enrichSelectedSshHost, selectSshHost } from './ssh-host-selection'
@@ -191,73 +189,9 @@ export function GatewaySettings({ embedded = false, subpage }: GatewaySettingsPr
     )
   }
 
-  if (!embedded && subpage === 'managed-updates') {
-    return <GatewayManagedUpdates />
-  }
-
   return <GatewayConnectionSettings embedded={embedded} standalone={subpage !== undefined} />
 }
 
-function GatewayManagedUpdates() {
-  const { t } = useI18n()
-  const registry = useStore($connectionsRegistry)
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
-  const supported = managedUpdatesSupported()
-
-  useEffect(() => {
-    if (!supported) {
-      return
-    }
-
-    let active = true
-    void refreshConnectionsRegistry()
-      .catch(() => {
-        if (active) {
-          setFailed(true)
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [supported])
-
-  if (supported && loading) {
-    return <SettingsSkeleton sections={[{ heading: true, rows: 3 }]} />
-  }
-
-  const hasSsh = registry?.connections.some(connection => connection.kind === 'ssh')
-
-  return (
-    <SettingsContent>
-      {supported && !failed && hasSsh ? (
-        <ManagedUpdatesSection />
-      ) : (
-        <EmptyState
-          description={
-            !supported
-              ? t.settings.subpages.gatewayManagedUpdatesUnavailable
-              : failed
-                ? t.settings.gateway.failedLoad
-                : t.settings.subpages.gatewayManagedUpdatesEmpty
-          }
-          title={t.settings.managedUpdates.title}
-        />
-      )}
-    </SettingsContent>
-  )
-}
-
-// `embedded` trims the page chrome for reuse inside the boot-failure recovery
-// card: the outer title/intro, the "Save for next restart" action, and the
-// Diagnostics row are redundant there (the card owns its header + a single
-// reconnect action), so only the connection controls render.
 function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean; standalone: boolean }) {
   const { t } = useI18n()
   const g = t.settings.gateway
@@ -1475,15 +1409,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
 
       {/* Preserve the full legacy page outside subpage navigation, without
           mounting registry editors in connection-only or recovery views. */}
-      {embedded || standalone ? null : (
-        <>
-          <ConnectionsRegistrySection />
-          {/* Per-connection driver for the transactional managed SSH update
-              engine (#95942). Renders only when SSH sources are registered and
-              the Electron main exposes connections.updateManaged. */}
-          <ManagedUpdatesSection />
-        </>
-      )}
+      {embedded || standalone ? null : <ConnectionsRegistrySection />}
 
       {/* Plain-text token opt-in: gated when secure storage is unavailable and a
           new token would be persisted. Confirm resumes the remembered save/apply. */}

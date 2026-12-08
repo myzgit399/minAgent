@@ -246,8 +246,7 @@ function ZoneMenu({
     )
   }
 
-  // `w-40` clips the spelled-out chord (`Ctrl+Alt+T`) under the menu's
-  // overflow-x-hidden. Size to the row; `min-w-40` keeps the short rows.
+  // Size to the row; `min-w-40` keeps the short rows.
   return (
     <ActionsContextMenu allowOpen={allowOpen} contentClassName="w-max min-w-40" items={items}>
       {children}
@@ -476,11 +475,11 @@ export function TreeGroup({
 
   const pageHeader = paneChrome(active).headerContent
 
-  // What the strip's "+" makes. The pane you are LOOKING AT answers first (a
-  // Browser tab makes another Browser, even stacked into the chat strip), then
-  // the chat "+" for any zone holding session tabs, then any other tenant that
-  // can mint its own kind — that last rung is what keeps the button from
-  // blinking out when you click a file tab sitting beside a Browser.
+  // What the strip's "+" makes: ALWAYS another session, whatever the zone has
+  // in front. The rule used to mirror the focused tab ("a Browser strip makes
+  // another Browser"), so queuing a chat from a zone that happened to show a
+  // Browser minted a second Browser instead of the chat the user asked for.
+  // The globe glyph beside it is the one that mints a Browser.
   const ownNewTab = (id: string) => {
     const mint = paneChrome(paneFor(id)).newTab
 
@@ -488,14 +487,9 @@ export function TreeGroup({
   }
 
   const newTab =
-    ownNewTab(activeId) ??
-    (shown.some(isSessionStripPane) && newSessionTabAction
-      ? { label: t.zones.newSessionTab, onSelect: newSessionTabAction }
-      : null) ??
-    shown.map(ownNewTab).find(Boolean) ??
-    // Last rung: a strip whose only tenants are utility panes (网页, a file
-    // peek) still mints a session — the "+" never goes dead on the user.
     (newSessionTabAction ? { label: t.zones.newSessionTab, onSelect: newSessionTabAction } : null) ??
+    ownNewTab(activeId) ??
+    shown.map(ownNewTab).find(Boolean) ??
     null
 
   useEffect(() => {
@@ -905,12 +899,12 @@ export function TreeGroup({
                   return <Fragment key={paneId}>{chrome.tabWrap ? chrome.tabWrap(tab) : tab}</Fragment>
                 })}
 
-                {/* Plain "+" after the last tab — it mints another tab of the kind
-                you are LOOKING AT, so a Browser strip makes another Browser
-                and a chat strip makes another session (mirrors ⌘T, via the
-                app-registered action). The pointerdown focuses this zone
-                first, so the tab lands in THIS strip. Hidden when the active
-                pane is one of a kind and the zone holds no session tabs. */}
+                {/* Plain "+" after the last tab — a NEW SESSION, always, whatever
+                this zone currently shows (mirrors ⌘T, via the app-registered
+                action). The globe glyph below is the one that mints a Browser.
+                The pointerdown focuses this zone first, so the tab lands in
+                THIS strip. Hidden when the active pane is one of a kind and
+                the zone holds no session tabs. */}
                 {newTab && !node.minimized && (
                   <span
                     className="flex shrink-0 items-center [-webkit-app-region:no-drag]"

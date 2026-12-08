@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from engines.CodingEngine.compaction import (
+from tools.coding_lib.compaction import (
     DEFAULT_TOTAL_CHARS,
     DEFAULT_TURN_CHARS,
     Turn,

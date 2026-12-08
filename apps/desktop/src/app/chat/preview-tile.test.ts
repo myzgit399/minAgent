@@ -269,7 +269,7 @@ describe('preview tiles mirror the visible session tabs', () => {
     expect(preview.$previewTabs.get()).toHaveLength(1)
   })
 
-  it('unmounts only the longest-hidden live page past the cap, and reopens it on return', async () => {
+  it('keeps every visible Browser page mounted on return', async () => {
     const { preview, session, tree } = await setup()
     const { registry } = await import('@/contrib/registry')
     const contribution = (id: string) => registry.getArea('panes').find(pane => pane.id === `preview-tile:${id}`)
@@ -281,14 +281,16 @@ describe('preview tiles mirror the visible session tabs', () => {
       ids.push(preview.$previewTabs.get().at(-1)!.id)
     }
 
-    // Nine hidden, eight kept: the first session's page was let go.
-    expect(contribution(ids[0]!)).toBeUndefined()
-    ids.slice(1).forEach(id => expect(contribution(id)).toBeDefined())
+    // All ten Browser pages are workspace-visible now, so all ten panes stay
+    // mounted — none is "longest hidden" past the cap.
+    ids.forEach(id => expect(contribution(id)).toBeDefined())
     expect(preview.$previewTabs.get()).toHaveLength(10)
 
     session.$selectedStoredSessionId.set('sess-cap-0')
     expect(contribution(ids[0]!)).toBeDefined()
-    expect(tree.treePanesWithPrefix('preview-tile:')).toEqual([`preview-tile:${ids[0]}`])
+    // Every Browser page stays in the tree regardless of which session is
+    // focused — that is the whole point of workspace-owned tabs.
+    expect(tree.treePanesWithPrefix('preview-tile:')).toEqual(ids.map(id => `preview-tile:${id}`))
   })
 
   it('does not create panes for another session tabs', async () => {

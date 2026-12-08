@@ -2,7 +2,6 @@ import { ipcMain, session } from 'electron'
 import { isPreviewPartition } from './preview-guest-throttle'
 
 export const PREVIEW_PROXY_CHANNEL = 'hermes:preview:proxy'
-export const PREVIEW_COOKIE_CHANNEL = 'hermes:preview:cookie'
 
 export function proxyRulesFromUrl(raw: string): string {
   const url = new URL(raw.trim())
@@ -45,29 +44,6 @@ export async function applyPreviewProxy(request: {
   return { ok: true }
 }
 
-/** Read the single WPS session cookie from this tab's own guest partition. */
-export async function readPreviewWpsSid(request: {
-  partition?: string
-  url?: string
-}): Promise<string> {
-  const partition = String(request.partition || '')
-  if (!isPreviewPartition(partition)) {
-    throw new Error('Preview partition rejected')
-  }
-  const url = new URL(String(request.url || ''))
-  if (!['http:', 'https:'].includes(url.protocol)) {
-    throw new Error('Cookie URL must be http(s)')
-  }
-  const host = url.hostname.toLowerCase()
-  if (!host.endsWith('.wps.cn') && !host.endsWith('.kdocs.cn') && host !== 'wps.cn' && host !== 'kdocs.cn') {
-    throw new Error('WPS cookie URL rejected')
-  }
-  const cookies = await session.fromPartition(partition).cookies.get({ url: url.toString() })
-
-  return cookies.find(cookie => cookie.name === 'wps_sid')?.value || ''
-}
-
 export function registerPreviewProxyIpc(ipc: Pick<Electron.IpcMain, 'handle'> = ipcMain): void {
   ipc.handle(PREVIEW_PROXY_CHANNEL, (_event, request) => applyPreviewProxy(request))
-  ipc.handle(PREVIEW_COOKIE_CHANNEL, (_event, request) => readPreviewWpsSid(request))
 }

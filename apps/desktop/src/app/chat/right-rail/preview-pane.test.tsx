@@ -115,6 +115,11 @@ describe('PreviewPane console state', () => {
     const webview = rendered.container.querySelector('webview')
 
     expect(webview).toBeInstanceOf(HTMLElement)
+    // Popups must be enabled on the guest tag itself (a `will-attach-webview`
+    // override does NOT work — verified against Electron 44). Without it,
+    // `<form target=_blank>` (Taobao search) and `window.open` are silently
+    // dropped; main's guest handler routes admitted popups in-place.
+    expect(webview?.hasAttribute('allowpopups')).toBe(true)
 
     act(() => {
       webview?.dispatchEvent(

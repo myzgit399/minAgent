@@ -136,6 +136,12 @@ function InlineBrowserPadView({ pad }: { pad: InlineBrowserPad }) {
     webview.setAttribute('partition', partition)
     webview.setAttribute('src', pad.url)
     webview.setAttribute('webpreferences', 'contextIsolation=yes,nodeIntegration=no,sandbox=yes')
+    // Same popup fix as PreviewPane: without `allowpopups` on the tag, a
+    // `<form target=_blank>` / `window.open()` from the page is silently
+    // dropped before Electron emits any event. main's guest
+    // `setWindowOpenHandler` always denies the OS window and navigates an
+    // admitted http(s) popup in this same tab (see installPreviewGuestPreload).
+    webview.setAttribute('allowpopups', '')
 
     const note = () => {
       const page = guestPage(webview, url)

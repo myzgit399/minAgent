@@ -1733,6 +1733,8 @@ slash:
     description: "Show or set the persistent dangerous-command approval mode"
   reasoning:
     description: "Manage reasoning effort and display"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "Fast mode — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
@@ -2864,6 +2866,14 @@ cli:
       valid_display: "Display:      show, hide"
       valid_scope: "Scope:        session-scoped by default, --global to persist"
       effort_set: "✓ Reasoning effort set to '{effort}' {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "Usage: /indicator [{styles}]"
       status: "Busy-indicator style: {style}"

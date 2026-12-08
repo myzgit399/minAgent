@@ -2078,6 +2078,32 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin):
         _cp(_accent_line(_t("reasoning.effort_set", effort=effort_display_label(arg, *_route),
                             scope=_scope_outcome(explicit_global, saved))))
 
+    def _handle_setlines_command(self, cmd: str):
+        """Handle /setlines [N] — set the shared display line window (0 = unlimited).
+
+        Governs the post-response reasoning recap and the inline file-edit diff.
+        Persists to ``display.line_window`` so it survives restarts.
+        """
+        from agent.display import set_line_window
+        raw = _command_arg(cmd).strip()
+        if not raw or raw.lower() in ("status", "?"):
+            current = getattr(self, "line_window", 10)
+            state = _t("setlines.unlimited") if current == 0 else _t("setlines.lines", count=current)
+            return _cp(_accent_line(_t("setlines.status", state=state)),
+                       _dim_line(_t("setlines.usage")))
+        try:
+            n = int(raw)
+        except ValueError:
+            return _cp(_dim_line(_t("setlines.unknown_arg", arg=raw)),
+                       _dim_line(_t("setlines.usage")))
+        if n < 0:
+            return _cp(_dim_line(_t("setlines.invalid")), _dim_line(_t("setlines.usage")))
+        self.line_window = n
+        set_line_window(n)
+        _save("display.line_window", n)
+        state = _t("setlines.unlimited") if n == 0 else _t("setlines.lines", count=n)
+        _cp(_accent_line(_t("setlines.set", state=state)))
+
     def _handle_busy_command(self, cmd: str):
         """Handle /busy [status|queue|steer|interrupt] — what Enter does while Hermes is working."""
         arg = _command_arg(cmd, lower=True)

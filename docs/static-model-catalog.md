@@ -49,7 +49,7 @@ a supplier at runtime — only the `Refresh-LLMs` skill writes the catalog.
   `HERMES_MODEL_CATALOG_STATIC_ONLY=0|1` env var overrides the file (used by the
   test suite so existing live-discovery suites keep their semantics).
 - **Refresh:** run the `Refresh-LLMs` skill. It live-probes each provider once,
-  re-reads CodeBuddy/WPS/DashScope multipliers, writes them into config.yaml,
+  re-reads CodeBuddy/DashScope multipliers, writes them into config.yaml,
   and syncs grok's config.toml. A failed probe keeps the previous static list.
 - **Probe window:** the refresh engine is the *only* code that may talk to a
   provider, and it does so inside `model_catalog_static_config.probe_window()`,

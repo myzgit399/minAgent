@@ -63,7 +63,7 @@ afterEach(() => {
 
 // The behaviour a user sees: switching A -> B -> A shows A's Browser with the
 // page they left — the same guest, never torn down in between — and B's drawer
-// does not show it.
+// STILL shows the page (browser tabs are workspace-owned, not session-bound).
 it("keeps a hidden session's live Browser body alive and shows the same one on return", () => {
   registry.register({
     area: 'panes',
@@ -89,9 +89,11 @@ it("keeps a hidden session's live Browser body alive and shows the same one on r
   input.value = 'unsaved in A'
 
   act(() => $selectedStoredSessionId.set('sess-live-b'))
-  expect(treePanesWithPrefix('preview-tile:')).toEqual([])
+  // The Browser page stays in the tree for B — switching sessions no longer
+  // hides already-open pages.
+  expect(treePanesWithPrefix('preview-tile:')).toEqual([`preview-tile:${aTab}`])
   expect(aGuest.isConnected).toBe(true)
-  expect(aGuest.closest('[inert]')).not.toBeNull()
+  expect(aGuest.closest('[inert]')).toBeNull()
 
   act(() => $selectedStoredSessionId.set('sess-live-a'))
   expect(treePanesWithPrefix('preview-tile:')).toEqual([`preview-tile:${aTab}`])

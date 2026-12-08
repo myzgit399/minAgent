@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
 import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 import type { NavigateFunction } from 'react-router'
 
+import { requestComposerFocus } from '@/app/chat/composer/focus'
 import { NO_PROJECT_ID } from '@/app/chat/sidebar/projects/workspace-groups'
 import {
   extendRefreshPageToOverlap,
@@ -1132,7 +1133,14 @@ export function useSessionActions({
           setWorkspaceCwdOwner(stored)
         }
 
-        focusOpenSession(stored, workspaceScope)
+        // The tab that just landed IS the window the user asked for: put the
+        // caret in its composer. Fronting alone leaves keyboard focus on
+        // whatever minted the tab (the strip's "+"), so typing went to the
+        // previous chat. `focusOpenSession` reports 'tile' only when the new
+        // pane is actually on screen (it can decline while the layout settles).
+        if (focusOpenSession(stored, workspaceScope) === 'tile') {
+          requestComposerFocus(`tile:${stored}`)
+        }
 
         if (listed) {
           broadcastSessionsChanged()

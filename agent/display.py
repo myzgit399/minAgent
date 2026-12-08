@@ -128,6 +128,22 @@ def get_tool_preview_max_len() -> int:
     return _tool_preview_max_len
 
 
+# Number of lines shown in post-response display windows (reasoning recap and
+# inline file-edit diff). Set at startup and by `/setlines N`; 0 = unlimited.
+_line_window: int = 10
+
+
+def set_line_window(n: int) -> None:
+    """Set the shared display line window. 0 = no limit, negatives clamp to 0."""
+    global _line_window
+    _line_window = max(int(n), 0)
+
+
+def get_line_window() -> int:
+    """Return the shared display line window (0 = unlimited)."""
+    return _line_window
+
+
 _JSON_ESCAPE_RE = re.compile(r"\\(.)")
 
 
@@ -791,20 +807,27 @@ def _split_unified_diff_sections(diff: str) -> list[str]:
 
 
 def _summarize_rendered_diff_sections(
-    diff: str, *, max_files: int = _MAX_INLINE_DIFF_FILES, max_lines: int = _MAX_INLINE_DIFF_LINES,
+    diff: str, *, max_files: int = _MAX_INLINE_DIFF_FILES, max_lines: int | None = None,
 ) -> list[str]:
-    """Render diff sections while capping file count and total line count."""
+    """Render diff sections while capping file count and total line count.
+
+    ``max_lines`` defaults to the shared display line window (``/setlines N``;
+    0 = unlimited).
+    """
+    if max_lines is None:
+        max_lines = get_line_window()
+    unlimited = max_lines <= 0
     sections = _split_unified_diff_sections(diff)
     rendered: list[str] = []
     omitted_files = omitted_lines = 0
     for idx, section in enumerate(sections):
         section_lines = _render_inline_unified_diff(section)
         remaining_budget = max_lines - len(rendered)
-        if idx >= max_files or remaining_budget <= 0:
+        if (not unlimited and idx >= max_files) or (not unlimited and remaining_budget <= 0):
             omitted_files += 1
             omitted_lines += len(section_lines)
             continue
-        if len(section_lines) <= remaining_budget:
+        if unlimited or len(section_lines) <= remaining_budget:
             rendered.extend(section_lines)
             continue
         rendered.extend(section_lines[:remaining_budget])

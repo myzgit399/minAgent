@@ -71,7 +71,6 @@ import { groupWorkspaceOwnerKey } from './group-membership'
 import { annotateOrphanedGroupChatMembers } from './hygiene'
 import { BOTS_LOCALES, botsText } from './i18n'
 import { displayName } from './labels'
-import { ProgrammingPane } from './programming-pane'
 import { startBotRelay, stopBotRelay } from './relay'
 import { $activityToasts } from './roster-actions'
 import {
@@ -444,25 +443,6 @@ export default {
       data: { render: (route: ProfileGroupRoute) => <ProfileGroupScreenPortal route={route} /> }
     })
     ctx.register({
-      id: 'programming',
-      area: 'panes',
-      title: translateNow('common.programming'),
-      data: {
-        placement: 'left',
-        width: '260px',
-        collapsible: true,
-        hideOnly: true,
-        tabTitle: () => <LocalizedTabTitle select={t => t.common.programming} />,
-        tabTitleText: () => translateNow('common.programming'),
-        dock: {
-          pane: 'sessions',
-          pos: 'center',
-          enforce: true
-        }
-      },
-      render: () => <ProgrammingPane />
-    })
-    ctx.register({
       id: 'pane',
       area: 'panes',
       title: translateNow('common.bots'),
@@ -474,8 +454,8 @@ export default {
         tabTitle: () => <LocalizedTabTitle select={t => t.common.bots} />,
         tabTitleText: () => translateNow('common.bots'),
         dock: {
-          pane: 'programming',
-          pos: 'right',
+          pane: 'sessions',
+          pos: 'center',
           enforce: false
         }
       },

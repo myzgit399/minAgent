@@ -1,6 +1,6 @@
 """Dependency-aware todo_list: readiness, cycles, failure isolation and persistence.
 
-Port of the guarantees from ``engines/CodingEngine/todos.py`` onto the shared native
+Port of the guarantees from ``tools/coding_lib (native port)`` onto the shared native
 ``tools.todo_tool.TodoStore``. The counter-example set matters most: one failed
 sibling must not hold back an independent sibling, while its dependents stay
 pending/blocked.

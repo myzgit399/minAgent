@@ -3,7 +3,7 @@
 Deterministic, manifest-based check planning with **argv-only** command
 execution — never ``shell=True``. Builds run first and gate the rest; the
 independent test/lint/type checks then fan out over a bounded thread pool.
-Mirrors the safety contract of ``engines.CodingEngine.testing`` while staying
+Mirrors the safety contract of ``tools.coding_lib`` (ported testing helpers) while staying
 in-process and synchronous (tool handlers are sync at the registry boundary).
 """
 

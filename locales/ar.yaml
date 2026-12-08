@@ -1661,6 +1661,8 @@ slash:
     description: "عرض أو تعيين وضع الموافقة الدائم على الأوامر الخطيرة"
   reasoning:
     description: "إدارة مستوى الاستدلال وطريقة عرضه"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "الوضع السريع — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
@@ -2763,6 +2765,14 @@ cli:
       valid_display: "العرض:      show, hide"
       valid_scope: "النطاق:       على مستوى الجلسة افتراضيًا، --global للحفظ الدائم"
       effort_set: "✓ تم ضبط جهد الاستدلال على '{effort}' {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "الاستخدام: /indicator [{styles}]"
       status: "نمط مؤشر الانشغال: {style}"

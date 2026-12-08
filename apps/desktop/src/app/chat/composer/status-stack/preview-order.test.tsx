@@ -4,7 +4,6 @@ import { afterEach, expect, it } from 'vitest'
 
 import { $backgroundStatusBySession } from '@/store/composer-status'
 import { $previewStatusBySession } from '@/store/preview-status'
-import { $todosBySession } from '@/store/todos'
 
 import { QueuePanel } from '../queue-panel'
 
@@ -39,11 +38,9 @@ afterEach(() => {
   cleanup()
   $backgroundStatusBySession.set({})
   $previewStatusBySession.set({})
-  $todosBySession.set({})
 })
 
 it.each([false, true])('keeps artifact links below the queue with background work: %s', background => {
-  $todosBySession.set({ owner: [{ id: 'todo', content: 'Task item', status: 'in_progress' }] })
   $previewStatusBySession.set({
     owner: [
       { cwd: '/tmp', id: 'file', label: 'index.html', target: '/tmp/index.html' },
@@ -60,7 +57,6 @@ it.each([false, true])('keeps artifact links below the queue with background wor
   const view = render(stack(true))
   const file = screen.getByText('index.html')
   const header = screen.getByRole('button', { name: /1 Queued/ })
-  expectBefore(screen.getByText('Task item'), file)
   expectBefore(header, file)
   expect(screen.queryAllByText('Live preview')).toHaveLength(background ? 1 : 0)
 
@@ -75,7 +71,6 @@ it.each([false, true])('keeps artifact links below the queue with background wor
   }
 
   view.rerender(stack(false))
-  expectBefore(screen.getByText('Task item'), file)
   view.rerender(stack(true))
   expectBefore(screen.getByRole('button', { name: /1 Queued/ }), file)
 })

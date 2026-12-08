@@ -1661,6 +1661,8 @@ slash:
     description: "Dauerhaften Genehmigungsmodus für gefährliche Befehle anzeigen oder festlegen"
   reasoning:
     description: "Reasoning-Stärke und -Anzeige verwalten"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "Schnellmodus — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
@@ -2763,6 +2765,14 @@ cli:
       valid_display: "Anzeige:      show, hide"
       valid_scope: "Geltungsbereich: standardmäßig nur diese Sitzung, --global zum dauerhaften Speichern"
       effort_set: "✓ Reasoning-Stärke auf '{effort}' gesetzt {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "Verwendung: /indicator [{styles}]"
       status: "Stil der Beschäftigt-Anzeige: {style}"

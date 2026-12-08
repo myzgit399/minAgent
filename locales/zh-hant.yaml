@@ -1661,6 +1661,8 @@ slash:
     description: "顯示或設定持久的危險指令批准模式"
   reasoning:
     description: "管理推理強度與顯示"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "快速模式 — OpenAI Priority Processing／Anthropic Fast Mode（normal/fast/auto/cold）"
   skin:
@@ -2763,6 +2765,14 @@ cli:
       valid_display: "顯示：      show, hide"
       valid_scope: "範圍：        預設僅限本次工作階段，加上 --global 可永久儲存"
       effort_set: "✓ 推理強度已設為「{effort}」{scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "用法：/indicator [{styles}]"
       status: "忙碌指示器樣式：{style}"

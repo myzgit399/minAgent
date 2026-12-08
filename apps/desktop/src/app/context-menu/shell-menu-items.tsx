@@ -4,11 +4,9 @@ import { useNavigate } from 'react-router'
 import { toggleTargetZoneTabStrip } from '@/components/pane-shell/tree/store'
 import { type MenuKit, renderActionItem } from '@/components/ui/actions-menu'
 import { type Translations, useI18n } from '@/i18n'
-import { cloudOwnsUpdates } from '@/store/cloud-updates'
 import { openCommandPalette } from '@/store/command-palette'
 import { toggleProfileRailVisible } from '@/store/profile-rail-prefs'
 import { toggleStatusbarVisible } from '@/store/statusbar-prefs'
-import { requestActiveUpdate } from '@/store/updates'
 import { canOpenNewWindow, openNewWindow } from '@/store/windows'
 
 import { navigateToWorkspacePage, NEW_CHAT_ROUTE, SETTINGS_ROUTE } from '../routes'
@@ -34,21 +32,8 @@ function shellSections(
     onSelect: () => navigateToWorkspacePage(navigate, SETTINGS_ROUTE)
   })
 
-  // A Webapp served by Hermes Cloud has nothing to update. Desktop connected to Cloud keeps
-  // the row: it updates this machine's app and skips the agent.
-  const updateHidden = cloudOwnsUpdates('client')
-
-  const update = updateHidden
-    ? null
-    : renderActionItem(kit, {
-        icon: 'cloud-download',
-        key: 'shell-update',
-        label: t.commandCenter.updateHermes,
-        onSelect: requestActiveUpdate
-      })
-
   if (primaryOnly) {
-    return [update ? [newChat, settings, update] : [newChat, settings]]
+    return [[newChat, settings]]
   }
 
   return [
@@ -92,8 +77,7 @@ function shellSections(
         onSelect: () => void toggleTargetZoneTabStrip()
       }),
       settings
-    ],
-    ...(update ? [[update]] : [])
+    ]
   ]
 }
 

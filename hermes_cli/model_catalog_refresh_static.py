@@ -103,11 +103,10 @@ def _discover_multipliers() -> dict[str, float]:
     from hermes_cli.model_multipliers import (
         _discover_codebuddy,
         _discover_dashscope,
-        _discover_wps_lingxi,
     )
 
     merged: dict[str, float] = {}
-    for discover in (_discover_codebuddy, _discover_wps_lingxi, _discover_dashscope):
+    for discover in (_discover_codebuddy, _discover_dashscope):
         try:
             merged.update(discover() or {})
         except Exception as exc:

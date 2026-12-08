@@ -13,7 +13,6 @@ export const OTHER_SUBPAGES: Record<string, SettingsSubpage[]> = {
   gateway: [
     { id: 'connection', labelKey: 'gatewayConnection', available: nativeHostOnly },
     { id: 'devices', labelKey: 'gatewayDevices', available: nativeHostOnly },
-    { id: 'managed-updates', labelKey: 'gatewayManagedUpdates', available: nativeHostOnly }
   ],
   keybinds: [
     { id: 'shortcuts', labelKey: 'keyboardShortcuts' },

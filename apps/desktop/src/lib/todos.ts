@@ -234,6 +234,23 @@ function parseRevision(value: unknown, depth: number): null | number {
 
 export const parseTodoRevision = (value: unknown): null | number => parseRevision(value, 0)
 
+/**
+ * Index of the last message that actually wrote a todo list, or null. Used to
+ * anchor a durable checklist to its own turn so a later turn added above the
+ * composer leaves it in place instead of dragging it to the transcript tail.
+ */
+export function lastTodoMessageIndex(messages: readonly { content?: unknown; parts?: unknown }[]): number | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]
+
+    if (todosFromMessageContent(message.content) ?? todosFromMessageContent(message.parts)) {
+      return i
+    }
+  }
+
+  return null
+}
+
 /** Latest parseable todo list from one message's aui content parts (tool-call
  *  parts named `todo`; live parts carry `todos`, hydrated ones args/result). */
 export function todosFromMessageContent(content: unknown): null | TodoItem[] {
@@ -319,4 +336,53 @@ export function latestSessionTodos(messages: readonly { parts?: unknown }[]): nu
   }
 
   return null
+}
+
+/**
+ * Every task ever recorded in a transcript, in first-seen order. Later writes
+ * update a task's status/content by id instead of replacing the list, so a
+ * completed item that a later, shorter write drops is still shown — the pinned
+ * checklist at the end of the stream stays complete instead of shrinking as
+ * work finishes. `latestSessionTodos` remains the last-write-wins reader for
+ * callers that need the backend's current state.
+ */
+export function accumulatedSessionTodos(
+  messages: readonly { content?: unknown; parts?: unknown }[]
+): null | TodoItem[] {
+  const merged: TodoItem[] = []
+  const byId = new Map<string, TodoItem>()
+  let found = false
+
+  for (const message of messages) {
+    const list = todosFromMessageContent(message.content) ?? todosFromMessageContent(message.parts)
+
+    if (list === null) {
+      continue
+    }
+
+    found = true
+
+    for (const item of list) {
+      const prior = byId.get(item.id)
+
+      if (prior) {
+        prior.content = item.content
+        prior.status = item.status
+
+        if (item.parent) {
+          prior.parent = item.parent
+        } else {
+          delete prior.parent
+        }
+
+        continue
+      }
+
+      const copy: TodoItem = { ...item }
+      merged.push(copy)
+      byId.set(item.id, copy)
+    }
+  }
+
+  return found ? merged : null
 }

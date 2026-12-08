@@ -2,9 +2,9 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { $composerActionsBySession } from '@/store/composer-actions'
+import { $backgroundStatusBySession } from '@/store/composer-status'
 import { $previewStatusBySession } from '@/store/preview-status'
 import { $sessionControlBySession, type SessionControlEntry } from '@/store/session-control'
-import { $todosBySession } from '@/store/todos'
 
 import { useSessionStatusPresence } from './use-status-presence'
 
@@ -27,7 +27,7 @@ const mockEntry = (overrides?: Partial<SessionControlEntry>): SessionControlEntr
 
 describe('useSessionStatusPresence', () => {
   beforeEach(() => {
-    $todosBySession.set({})
+    $backgroundStatusBySession.set({})
     $composerActionsBySession.set({})
     $previewStatusBySession.set({})
     $sessionControlBySession.set({})
@@ -35,7 +35,7 @@ describe('useSessionStatusPresence', () => {
 
   afterEach(() => {
     cleanup()
-    $todosBySession.set({})
+    $backgroundStatusBySession.set({})
     $composerActionsBySession.set({})
     $previewStatusBySession.set({})
     $sessionControlBySession.set({})
@@ -49,13 +49,13 @@ describe('useSessionStatusPresence', () => {
     expect(emptyResult.current).toBe(false)
   })
 
-  it('returns true when legacy status items exist', () => {
+  it('returns true when background status items exist', () => {
     const { result } = renderHook(() => useSessionStatusPresence(SID))
     expect(result.current).toBe(false)
 
     act(() => {
-      $todosBySession.set({
-        [SID]: [{ content: 'task 1', id: '1', status: 'in_progress' }]
+      $backgroundStatusBySession.set({
+        [SID]: [{ id: 'proc', state: 'running', title: 'Server', type: 'background' }]
       })
     })
 

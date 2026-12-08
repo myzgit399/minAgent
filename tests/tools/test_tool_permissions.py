@@ -3,7 +3,7 @@
 The agent's approval system (approval.py + approval_detection.py) has no
 path-level read/write allowlist, no token-boundary command-prefix rule model and
 no explicit allow/deny/ask policy evaluation. Those live in
-engines/CodingEngine.permissions + sandbox; this tool exposes them read-only.
+tools.coding_lib.permissions + sandbox; this tool exposes them read-only.
 These tests go through registry.dispatch, the same boundary the agent uses.
 """
 

@@ -1661,6 +1661,8 @@ slash:
     description: "Mostrar o establecer el modo persistente de aprobación de comandos peligrosos"
   reasoning:
     description: "Gestionar el esfuerzo de razonamiento y su visualización"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "Modo rápido: OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
@@ -2763,6 +2765,14 @@ cli:
       valid_display: "Visualización: show, hide"
       valid_scope: "Alcance:       solo esta sesión por defecto, --global para que persista"
       effort_set: "✓ Esfuerzo de razonamiento establecido en '{effort}' {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "Uso: /indicator [{styles}]"
       status: "Estilo del indicador de ocupado: {style}"

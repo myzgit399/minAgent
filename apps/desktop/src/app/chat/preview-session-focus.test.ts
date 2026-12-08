@@ -89,7 +89,8 @@ it('settles session-owned preview reveals in the same group without losing chat 
     for (let index = 0; index < 3; index++) {
       activateTreePane('main', 'session-tile:tile-b')
       expect($focusedStoredSessionId.get()).toBe('tile-b')
-      expect($visiblePreviewTabs.get()).toEqual([])
+      // The Browser page stays visible in every session of the bucket.
+      expect($visiblePreviewTabs.get().map(tab => tab.id)).toContain(tabId)
       activateTreePane('main', 'session-tile:tile-a')
       expect($focusedStoredSessionId.get()).toBe('tile-a')
       expect($visiblePreviewTabs.get().map(tab => tab.id)).toContain(tabId)

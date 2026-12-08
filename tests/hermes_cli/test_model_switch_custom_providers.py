@@ -1455,8 +1455,8 @@ def test_user_provider_row_merges_plugin_curated_models():
     from hermes_cli.model_switch_providers import _PickerBuild, _lap_user_provider_rows
 
     b = _PickerBuild(
-        current_provider="wps_lingxi",
-        current_base_url="https://lingxi.kdocs.cn",
+        current_provider="acme",
+        current_base_url="https://api.acme.test/v1",
         current_model="m1",
         max_models=None,
         for_picker=True,
@@ -1465,17 +1465,17 @@ def test_user_provider_row_merges_plugin_curated_models():
         probe_current_custom_provider=False,
         refresh=False,
         excluded=set(),
-        curated={"wps_lingxi": ["m1", "m2", "m3"]},
+        curated={"acme": ["m1", "m2", "m3"]},
     )
     _lap_user_provider_rows(b, {
-        "wps_lingxi": {
-            "api": "https://lingxi.kdocs.cn",
+        "acme": {
+            "api": "https://api.acme.test/v1",
             "api_key": "test-key",
             "default_model": "m1",
         },
     })
 
-    rows = [row for row in b.results if row["slug"] == "wps_lingxi"]
+    rows = [row for row in b.results if row["slug"] == "acme"]
     assert len(rows) == 1
     assert rows[0]["models"] == ["m1", "m2", "m3"]
     assert rows[0]["total_models"] == 3

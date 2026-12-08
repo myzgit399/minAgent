@@ -22,6 +22,7 @@ import { InlineBrowserPads } from '@/app/chat/inline-browser-pad'
 import { usePaneLifecycle, usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { useI18n } from '@/i18n'
 import { messagePaintWeight } from '@/lib/render-weight'
+import { lastTodoMessageIndex } from '@/lib/todos'
 import { cn } from '@/lib/utils'
 import {
   COMPOSER_CLEARANCE_SLOT,
@@ -47,6 +48,7 @@ import { isSecondaryWindow } from '@/store/windows'
 import { MessageRenderBoundary } from '../message-render-boundary'
 import { PendingApprovalStack } from '../tool/approval'
 
+import { FinalTodoSummary } from './final-todo-summary'
 import { responseMessageRole, ResponseMessages } from './response-group'
 import { holdSessionSwitching } from './session-switching'
 import { resolveShowEarlierAction, shouldAutoShowEarlier, useTranscriptWindow } from './transcript-window'
@@ -450,6 +452,8 @@ interface TurnRowProps {
   group: MessageGroup
   resetKey: string
   virtualized: boolean
+  /** Anchor the durable task-list card to the turn that last wrote todos. */
+  showTodos?: boolean
 }
 
 // One turn (or standalone message) of the transcript. memo() is the point:
@@ -479,7 +483,7 @@ interface TurnRowProps {
 // The live tail (newest turns) is exempt: virtualizing a turn whose final
 // size hasn't been remembered yet snaps it to a stale height when it scrolls
 // off, drifting stick-to-bottom up over old turns. See liveTailStart.
-const TurnRow = memo(function TurnRow({ components, group, resetKey, virtualized }: TurnRowProps) {
+const TurnRow = memo(function TurnRow({ components, group, resetKey, virtualized, showTodos }: TurnRowProps) {
   return (
     <div
       className={cn(
@@ -499,6 +503,7 @@ const TurnRow = memo(function TurnRow({ components, group, resetKey, virtualized
         ) : (
           <ThreadPrimitive.MessageByIndex components={components} index={group.index} />
         )}
+        {showTodos && <FinalTodoSummary />}
       </MessageRenderBoundary>
     </div>
   )
@@ -529,6 +534,11 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
   const weightSignature = useAuiState(s =>
     s.thread.messages.map(message => messagePaintWeight(message.content)).join(',')
   )
+
+  // Which messages wrote a todo list. Changes only when a todo write appears
+  // or disappears, so the anchor turn (and the card inside it) stays put when
+  // unrelated turns stream below it.
+  const todoAnchorIndex = useAuiState(s => lastTodoMessageIndex(s.thread.messages))
 
   const { t } = useI18n()
   // Row structure is memoized on the STRUCTURAL signature only, so streaming
@@ -1594,10 +1604,14 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
         group={group}
         key={rowKeys[group.kind === 'turn' ? group.indices[0] : group.index] ?? group.id}
         resetKey={structuralSignature}
+        showTodos={
+          todoAnchorIndex !== null &&
+          (group.kind === 'turn' ? group.indices.includes(todoAnchorIndex) : group.index === todoAnchorIndex)
+        }
         virtualized={indexInVisible < tailStart}
       />
     ))
-  }, [visibleGroups, components, rowKeySignature, structuralSignature, tailStart])
+  }, [visibleGroups, components, rowKeySignature, structuralSignature, tailStart, todoAnchorIndex])
 
   useMessagesBelow({ contentRef, scrollRef, isAtBottom, paneVisible, rows, sessionKey, sessionId: scrollSessionId })
   useStickyPromptClip({ contentRef, scrollRef, paneVisible, rows })

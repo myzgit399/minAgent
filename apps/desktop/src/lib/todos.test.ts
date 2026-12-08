@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { toChatMessages } from './chat-messages'
 import {
+  accumulatedSessionTodos,
   latestSessionTodos,
   latestSessionTodoSnapshot,
   mergeTodoItems,
@@ -190,6 +191,42 @@ describe('latestSessionTodos', () => {
   it('returns null when no todo tool calls exist', () => {
     expect(latestSessionTodos([{ parts: [{ type: 'text', text: 'hi' }] }])).toBeNull()
     expect(latestSessionTodos([])).toBeNull()
+  })
+})
+
+describe('accumulatedSessionTodos', () => {
+  const todoPart = (todos: unknown) => ({
+    type: 'tool-call',
+    toolCallId: 't1',
+    toolName: 'todo_list',
+    args: { todos },
+    result: { todos }
+  })
+
+  it('keeps tasks dropped by later writes and updates survivors by id', () => {
+    const messages = [
+      {
+        parts: [
+          todoPart([
+            { content: 'First', id: 'a', status: 'completed' },
+            { content: 'Second', id: 'b', status: 'pending' }
+          ])
+        ]
+      },
+      {
+        content: [todoPart([{ content: 'Second', id: 'b', status: 'completed' }])]
+      }
+    ]
+
+    expect(accumulatedSessionTodos(messages)).toEqual([
+      { content: 'First', id: 'a', status: 'completed' },
+      { content: 'Second', id: 'b', status: 'completed' }
+    ])
+  })
+
+  it('returns null when the transcript has no todo tool calls', () => {
+    expect(accumulatedSessionTodos([{ parts: [{ type: 'text', text: 'hi' }] }])).toBeNull()
+    expect(accumulatedSessionTodos([])).toBeNull()
   })
 })
 

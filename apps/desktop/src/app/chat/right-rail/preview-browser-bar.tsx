@@ -15,8 +15,9 @@
  */
 
 import { useStore } from '@nanostores/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
@@ -39,6 +40,7 @@ import {
   toggleBrowserBookmark
 } from '@/store/browser-bookmarks'
 import { $browserPages } from '@/store/preview'
+import { explicitPreviewOpenTabId } from '@/store/preview-explicit'
 import { canOpenBrowserWindow, isBrowserWindow } from '@/store/windows'
 
 import { WebMenu } from '@/components/pane-shell/tree/renderer/web-menu'
@@ -68,9 +70,8 @@ interface PreviewBrowserBarProps {
   onToggleDevTools: () => void
   /** Per-tab proxy route; hidden when no proxy URL is configured. */
   onToggleProxy?: () => void
-  onUseWpsLogin?: () => void
   proxyEnabled?: boolean
-  /** The Browser tab this bar drives; set = offer the saved-login key button. */
+  /** The Browser tab this bar drives. */
   tabId?: string
   /** The page's CURRENT address (it moves as the user navigates), not the
    *  target the tab was opened with. */
@@ -122,17 +123,6 @@ export function normalizePreviewAddress(value: string): null | string {
   }
 }
 
-export function isWpsLoginAddress(value: string): boolean {
-  try {
-    const host = new URL(value).hostname.toLowerCase()
-
-    return host === 'wps.cn' || host === 'kdocs.cn' || host.endsWith('.wps.cn') || host.endsWith('.kdocs.cn')
-  } catch {
-    return false
-  }
-}
-
-/** "Open in browser" for a window that can neither pop out nor pop in. */
 export function externalOpenerFor(url: string): (() => void) | undefined {
   return !isBrowserWindow() && !canOpenBrowserWindow() ? () => void window.hermesDesktop?.openExternal(url) : undefined
 }
@@ -158,7 +148,6 @@ export function PreviewBrowserBar({
   onToggleConsole,
   onToggleDevTools,
   onToggleProxy,
-  onUseWpsLogin,
   proxyEnabled,
   tabId,
   url
@@ -183,6 +172,28 @@ export function PreviewBrowserBar({
   // The page moved (or a redirect landed somewhere else entirely), so the real
   // address supersedes what we asked for.
   useEffect(() => setPending(null), [url])
+
+  // A brand-new Browser tab ("globe +", 网页's Go on an empty field) is a blank
+  // vessel asking for an address, so the caret belongs in this field — the way
+  // a fresh browser tab starts in its omnibox. Gated on the explicit open the
+  // user just asked for: a restored tab, a session switch re-homing here, or a
+  // background keep-alive pane must never steal the chat composer's caret.
+  const paneVisible = usePaneVisible()
+  const addressField = useRef<HTMLDivElement>(null)
+  const claimedInitialFocus = useRef(false)
+
+  useEffect(() => {
+    if (claimedInitialFocus.current || !paneVisible || !tabId) {
+      return
+    }
+
+    if (!/^about:blank\/?$/i.test(url) || explicitPreviewOpenTabId() !== tabId) {
+      return
+    }
+
+    claimedInitialFocus.current = true
+    addressField.current?.querySelector('input')?.focus()
+  }, [paneVisible, tabId, url])
 
   const history = useStore($browserAddressHistory)
   const bookmarks = useStore($browserBookmarks)
@@ -241,7 +252,7 @@ export function PreviewBrowserBar({
           same pre-faded inline icon code blocks use, not a toolbar button.
           It copies what the field shows: on a remote gateway, that is the
           reach-resolved address. */}
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1" ref={addressField}>
         {/* Progress lives IN the field, where the address it belongs to is —
             the reload glyph also spins, but it sits in a row of four and
             reads as chrome rather than as this page's state. */}
@@ -396,13 +407,6 @@ export function PreviewBrowserBar({
           </div>
         ) : null}
       </div>
-      {onUseWpsLogin && isWpsLoginAddress(url) ? (
-        <PaneStripGlyph
-          icon={<Codicon name="sign-in" size="0.8125rem" />}
-          label={copy.useWpsLogin ?? 'Use this WPS login'}
-          onSelect={onUseWpsLogin}
-        />
-      ) : null}
       {onToggleProxy ? (
         // The proxy toggle matches the other toolbar buttons: no visible text
         // label — hovering shows the same Tip everyone else uses, "代理开关".

@@ -1661,6 +1661,8 @@ slash:
     description: "Kalıcı tehlikeli komut onay modunu göster veya ayarla"
   reasoning:
     description: "Akıl yürütme düzeyini ve gösterimini yönet"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "Hızlı mod — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
@@ -2763,6 +2765,14 @@ cli:
       valid_display: "Görüntü:      show, hide"
       valid_scope: "Kapsam:       varsayılan olarak oturuma özel, kalıcı yapmak için --global"
       effort_set: "✓ Akıl yürütme düzeyi '{effort}' olarak ayarlandı {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "Kullanım: /indicator [{styles}]"
       status: "Meşgul göstergesi stili: {style}"

@@ -7,7 +7,7 @@ pass", where the useful file is the one *defining the symbol*, not the one whose
 path resembles the query — and a naive keyword hit on ``tests/`` is a false
 positive.
 
-``engines.CodingEngine.project`` already provides that.  ``analyse()`` builds a
+``tools.coding_lib.project`` already provides that.  ``analyse()`` builds a
 bounded project context (manifest/dependency parsing, language stats, test
 directories, instructions) and ``search()`` ranks files with a *scoring* model:
 basename match (3) > symbol definition named in the objective (4) > directory
@@ -56,7 +56,7 @@ def _payload_error(exc: Exception) -> str:
 def project_search_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
     """Score project files against an objective via ``CodingEngine.project``."""
     try:
-        from engines.CodingEngine.project import (
+        from tools.coding_lib.project import (
             MAX_SEARCH_HITS,
             _edits_tests,
             _keywords,

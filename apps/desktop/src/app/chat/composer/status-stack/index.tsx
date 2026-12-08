@@ -15,10 +15,8 @@ import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { SharedMetricsConsentStrip } from '@/components/shared-metrics/consent-strip'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { GlyphSpinner } from '@/components/ui/glyph-spinner'
 import { Tip, TipKeybindLabel } from '@/components/ui/tooltip'
 import { type Translations, useI18n } from '@/i18n'
-import { todoTree } from '@/lib/todos'
 import { useSessionSlice, useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import { $billingBlock } from '@/store/billing-block'
@@ -37,7 +35,6 @@ import { $previewStatusBySession, dismissPreviewArtifact } from '@/store/preview
 import { $sessionControlBySession, refreshSessionControl } from '@/store/session-control'
 import { $sharedMetricsConsent, sharedMetricsOfferPending } from '@/store/shared-metrics'
 import { $threadScrolledUpBySession } from '@/store/thread-scroll'
-import { $retainedTodosBySession } from '@/store/todos'
 import { openSessionInNewWindow } from '@/store/windows'
 
 import { PreviewStatusRow } from './preview-row'
@@ -56,20 +53,18 @@ const BACKGROUND_POLL_MS = 5_000
 // letting dead URLs pile up. File previews (a real on-disk artifact) stand alone.
 const isLocalhostPreview = (target: string): boolean => /\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0)\b/i.test(target)
 
-// Real codicons per group (no sparkles): a checklist for todos, the agent glyph
-// for subagents, a background process glyph for background tasks.
+// Real codicons per group (no sparkles). The task list lives only at the foot
+// of the transcript now, not in the composer status stack.
 const GROUP_ICON: Record<StatusGroup['type'], string> = {
   goal: 'target',
-  todo: 'checklist',
   subagent: 'agent',
   background: 'server-process'
 }
 
-// Goals and todos are the plan the user is following; subagents and background
-// processes are how Hermes is executing it. Simple mode shows the plan only.
+// Goals are the plan the user is following; subagents and background processes
+// are how Hermes is executing it. Simple mode shows the goal only.
 const GROUP_TIER: Record<StatusGroup['type'], Tiered> = {
   goal: {},
-  todo: {},
   subagent: { tier: 'advanced' },
   background: { tier: 'advanced' }
 }
@@ -87,15 +82,8 @@ const groupLabel = (group: StatusGroup, s: Translations['statusStack']) => {
           : s.goalActive
   }
 
-  if (group.type === 'todo') {
-    return s.todos(group.items.filter(i => i.todoStatus === 'completed').length, group.items.length)
-  }
-
   return group.type === 'subagent' ? s.subagents(group.items.length) : s.background(group.items.length)
 }
-
-const hasRunningTodo = (group: StatusGroup) =>
-  group.type === 'todo' && group.items.some(item => item.todoStatus === 'in_progress' && item.state === 'running')
 
 interface ComposerStatusStackProps {
   onSubmit?: (value: string, options?: SubmitTextOptions) => Promise<boolean> | boolean
@@ -125,8 +113,6 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   // across unrelated writes, so the slice hook bails out unless OUR session's
   // items actually changed.
   const items = useSessionSlice($statusItemsBySession, sessionId)
-  const retainedTodos = useSessionSlice($retainedTodosBySession, sessionId)
-  const busy = useStore(useSessionView().$busy)
   const previews = useSessionSlice($previewStatusBySession, sessionId)
   const controlEntry = useSessionValue($sessionControlBySession, sessionId)
 
@@ -281,16 +267,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
               </Tip>
             ) : undefined
           }
-          collapsedIndicator={
-            hasRunningTodo(group) ? (
-              <GlyphSpinner
-                ariaLabel={t.statusStack.running}
-                className="text-[0.8rem] leading-none text-muted-foreground/80"
-                spinner="braille"
-              />
-            ) : undefined
-          }
-          defaultCollapsed={group.type !== 'todo'}
+          defaultCollapsed
           icon={<Codicon className="text-muted-foreground/70" name={GROUP_ICON[group.type]} size="0.8rem" />}
           label={groupLabel(group, t.statusStack)}
         >
@@ -308,36 +285,8 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
     })
   }
 
-  // A settled snapshot is reviewable but never re-enters the live progress
-  // feed. Only show this disclosure once the live Todo section has retired.
-  if (!busy && retainedTodos.length > 0 && !groups.some(group => group.type === 'todo')) {
-    const done = retainedTodos.filter(todo => todo.status === 'completed').length
-    sections.push({
-      key: 'retained-todo',
-      node: (
-        <StatusSection
-          defaultCollapsed
-          icon={<Codicon className="text-muted-foreground/70" name="checklist" size="0.8rem" />}
-          label={t.statusStack.previousTodos(done, retainedTodos.length)}
-        >
-          {todoTree(retainedTodos).map(([todo, depth]) => (
-            <StatusItemRow
-              historical
-              item={{
-                depth,
-                id: `retained-todo:${todo.id}`,
-                state: 'done',
-                title: todo.content,
-                todoStatus: todo.status,
-                type: 'todo'
-              }}
-              key={todo.id}
-            />
-          ))}
-        </StatusSection>
-      )
-    })
-  }
+  // Task lists are shown only at the end of the message stream now; the
+  // composer status stack no longer mirrors live or retained todos.
 
   if (queue) {
     sections.push({ key: 'queue', node: queue })

@@ -833,6 +833,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         # Tool preview length (0 = no limit) and friendly tool labels (default on), per-platform.
         for _setter, _setting, _default, _cast in (
             ("set_tool_preview_max_len", "tool_preview_length", 0, lambda v: int(v) if v else 0),
+            ("set_line_window", "line_window", 10, lambda v: int(v) if v else 0),
             ("set_friendly_tool_labels", "friendly_tool_labels", True, bool),
         ):
             with suppress(Exception):

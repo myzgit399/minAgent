@@ -76,7 +76,7 @@ def _parse_unified(diff_text: str, cwd: str, *, cap: int) -> Tuple[List[Tuple[st
     per-line +/-/space prefixes, so they are the real file positions (unlike a
     text-to-text ``build_hunks``, which cannot know where a git hunk landed).
     """
-    from engines.CodingEngine.diffview import ChangeTag, DiffHunk, DiffLine
+    from tools.coding_lib.diffview import ChangeTag, DiffHunk, DiffLine
 
     out: List[Tuple[str, Any]] = []
     current_rel = ""
@@ -208,7 +208,7 @@ def structured_diff(args: Dict[str, Any], **_kwargs: Any) -> str:
         task_id = str(args.get("task_id") or "").strip()
         edited = (explicit | _session_edited(task_id, cwd, changed)) & changed
 
-        from engines.CodingEngine.diffview import (
+        from tools.coding_lib.diffview import (
             attribute,
             render_gutter,
             render_side_by_side,

@@ -1869,16 +1869,6 @@ def _provider_supplied_client(agent, client_kwargs: dict) -> Any | None:
             profile = get_provider_profile(provider_name)
         except Exception:
             profile = None
-    # A named provider selected in the GUI can be flattened to provider="custom"
-    # by config.set while keeping the WPS 灵犀 base_url. In that case the generic
-    # OpenAI client would hit /chat/completions and get 405; route by host too.
-    host = base_url.split("//", 1)[-1].split("/", 1)[0].lower()
-    if (not profile or getattr(profile, "name", "") in ("custom", "openai_compatible")) \
-            and host in ("lingxi.kdocs.cn", "lingxi.wps.cn"):
-        try:
-            profile = get_provider_profile("wps_lingxi")
-        except Exception:
-            pass
     if profile is None:
         if base_url:
             profile = _profile_for_base_url(base_url)

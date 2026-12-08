@@ -1,6 +1,6 @@
 """Native fuzzy file-path search.
 
-Thin wrapper over ``engines.CodingEngine.fuzzy.fuzzy_search`` (in-process,
+Thin wrapper over ``tools.coding_lib.fuzzy.fuzzy_search`` (in-process,
 read-only). The engine library walks the project and ranks paths with the
 nucleo-style scorer; this module only resolves the project, validates args,
 caps the result and returns JSON.
@@ -37,8 +37,8 @@ def fuzzy_files_tool(args: Dict[str, Any], **_kwargs: Any) -> str:
             return json.dumps({"success": False, "error": "query is required"})
         limit = min(max(1, int(args.get("limit") or _DEFAULT_LIMIT)), _MAX_LIMIT)
 
-        from engines.CodingEngine.fuzzy import fuzzy_search
-        from engines.CodingEngine.project import index_files
+        from tools.coding_lib.fuzzy import fuzzy_search
+        from tools.coding_lib.project import index_files
 
         candidates = [info.path for info in index_files(project)]
         matches = fuzzy_search(project, query, limit=limit, candidates=candidates)

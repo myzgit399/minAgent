@@ -1661,6 +1661,8 @@ slash:
     description: "危険なコマンドの永続的な承認モードを表示または設定"
   reasoning:
     description: "推論の強度と表示を管理"
+  setlines:
+    description: "Set the display line window for reasoning and file changes (0 = unlimited)"
   fast:
     description: "高速モード — OpenAI Priority Processing / Anthropic Fast Mode（normal/fast/auto/cold）"
   skin:
@@ -2763,6 +2765,14 @@ cli:
       valid_display: "表示:         show, hide"
       valid_scope: "範囲:         デフォルトはセッション単位、永続化するには --global"
       effort_set: "✓ 推論の労力を '{effort}' に設定しました {scope}"
+    setlines:
+      status: "Display line window: {state}"
+      set: "Display line window set to {state}"
+      lines: "{count} line(s)"
+      unlimited: "unlimited"
+      usage: "Usage: /setlines [N]  (0 = unlimited, default 10)"
+      invalid: "N must be 0 or a positive integer"
+      unknown_arg: "Unknown argument: {arg}"
     indicator:
       usage: "使い方: /indicator [{styles}]"
       status: "処理中インジケーターのスタイル: {style}"

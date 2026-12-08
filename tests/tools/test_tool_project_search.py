@@ -3,7 +3,7 @@
 tool_fuzzy_files only uses project.index_files() + a subsequence fuzzy scorer;
 it cannot rank "fix the broken add() implementation and prove the tests pass"
 to the file that *defines* add() while penalising a mere tests/ path hit.
-CodingEngine.project.analyse/search provide that scoring model; these tests
+tools.coding_lib.project.analyse/search provide that scoring model; these tests
 prove the tool exposes it via registry.dispatch against real temp projects.
 """
 

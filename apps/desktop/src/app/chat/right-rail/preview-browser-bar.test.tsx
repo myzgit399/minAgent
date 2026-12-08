@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { clearBrowserAddressHistory, recordBrowserAddress } from '@/store/browser-address-history'
+import type { RightRailTabId } from '@/store/layout'
+import { clearExplicitPreviewOpen, noteExplicitPreviewOpen } from '@/store/preview-explicit'
 
 import { normalizePreviewAddress, PreviewBrowserBar } from './preview-browser-bar'
 
@@ -35,7 +37,35 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   clearBrowserAddressHistory()
+  clearExplicitPreviewOpen()
   delete desktopWindow.hermesDesktop
+})
+
+// A new Browser tab is a blank vessel: the window the user just asked for is
+// the one that should take the keyboard, and on a blank page that means its
+// address field (a fresh tab starts in the omnibox in every browser).
+describe('blank Browser tab focus', () => {
+  it('puts the caret in the address field of the tab that was just opened', () => {
+    noteExplicitPreviewOpen('fresh-tab' as RightRailTabId)
+
+    const rendered = render(<PreviewBrowserBar {...baseProps} tabId="fresh-tab" url="about:blank" />)
+
+    expect(document.activeElement).toBe(address(rendered))
+  })
+
+  it('leaves focus alone for a blank tab nobody just opened', () => {
+    const rendered = render(<PreviewBrowserBar {...baseProps} tabId="restored-tab" url="about:blank" />)
+
+    expect(document.activeElement).not.toBe(address(rendered))
+  })
+
+  it('leaves focus alone when the opened tab is already showing a page', () => {
+    noteExplicitPreviewOpen('fresh-tab' as RightRailTabId)
+
+    const rendered = render(<PreviewBrowserBar {...baseProps} tabId="fresh-tab" url="https://example.com" />)
+
+    expect(document.activeElement).not.toBe(address(rendered))
+  })
 })
 
 describe('normalizePreviewAddress', () => {
@@ -270,12 +300,14 @@ describe('PreviewBrowserBar', () => {
     expect(address(rendered).value).toBe('https://example.com')
   })
 
-  it('shows the proxy label with a switch that reports its state', () => {
+  // The proxy toggle is icon-only, like the rest of the toolbar: its name is
+  // the hover Tip / aria-label, never a visible "Proxy:" caption.
+  it('exposes the proxy toggle as a named switch that reports its state', () => {
     const onToggleProxy = vi.fn()
     const rendered = render(<PreviewBrowserBar {...baseProps} onToggleProxy={onToggleProxy} proxyEnabled />)
 
-    expect(rendered.getByText('Proxy:')).toBeTruthy()
-    const control = rendered.getByRole('switch', { name: 'Proxy on' })
+    expect(rendered.queryByText('Proxy:')).toBeNull()
+    const control = rendered.getByRole('switch', { name: 'Proxy toggle' })
     expect(control.getAttribute('aria-checked')).toBe('true')
 
     fireEvent.click(control)

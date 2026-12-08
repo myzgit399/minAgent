@@ -78,6 +78,7 @@ export type DesktopActionId =
   | 'profile'
   | 'queue'
   | 'reasoning'
+  | 'setlines'
   | 'retry'
   | 'rollback'
   | 'save'
@@ -219,6 +220,12 @@ const DESKTOP_COMMAND_SPECS: readonly DesktopCommandSpec[] = [
     description: 'Reasoning effort or display [<level> [--global]|show|hide|full|clamp]',
     surface: action('reasoning'),
     argumentMode: 'options'
+  },
+  {
+    name: '/setlines',
+    description: 'Set the display line window for thinking and file panels [N] (0 = unlimited)',
+    surface: action('setlines'),
+    argumentMode: 'text'
   },
   {
     name: '/wake',

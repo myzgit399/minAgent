@@ -15,6 +15,21 @@ import { normalizeProfileKey } from './profile'
 import { $activeSessionId, $sessions, sessionMatchesStoredId } from './session'
 import { $focusedStoredSessionId } from './session-focus'
 
+/**
+ * Tabs that belong to the WORKSPACE rather than to one conversation: pinned
+ * tabs and every Browser (URL) tab. A web page is a window onto the web, not
+ * an artifact of the chat that happened to open it — creating a new session
+ * or switching to another one must leave already-open pages on screen.
+ *
+ * Profile isolation is untouched: these tabs are visible in every session of
+ * the bucket they live in, never in another profile's bucket (`bucketTabsFor`
+ * checks `sharesPins`). Browser tabs are therefore decoupled from sessions
+ * while staying coupled to their profile, exactly like pins.
+ */
+export function isWorkspaceTab(tab: PreviewTab): boolean {
+  return tab.pinned || tab.target.kind === 'url'
+}
+
 // An ownerless tab opened while a live chat was on screen whose stored id had
 // not arrived yet (the agent's open_preview right after the first send): the
 // runtime it was opened under. Memory-only — runtime ids do not survive a
@@ -57,7 +72,7 @@ function tabVisibleTo(
   rotated: ReadonlyMap<string, string>,
   pending: ReadonlyMap<string, string>
 ): boolean {
-  if (tab.pinned) {
+  if (isWorkspaceTab(tab)) {
     return true
   }
 
@@ -105,6 +120,14 @@ export function ownerIdentity(owner: PreviewOwner): OwnerIdentity {
  *  no runtime at all. `inView`: a draft tab outside the viewed bucket belongs
  *  to no draft on screen. */
 function ownsTab(tab: PreviewTab, who: OwnerIdentity, inView: boolean): boolean {
+  if (isWorkspaceTab(tab)) {
+    // Workspace tabs are admitted solely by the `sharesPins` branch of
+    // `bucketTabsFor` — the profile bucket they live in owns them. Never fall
+    // through to session matching here, or a browser tab in another profile's
+    // bucket could leak into a requester's view by an old session id.
+    return false
+  }
+
   if (tab.sessionId != null) {
     const rotated = $rotatedSessionIds.get()
 
@@ -133,7 +156,40 @@ export function bucketTabsFor(
 ): PreviewTab[] {
   const sharesPins = key === (who.profile ?? viewKey)
 
-  return tabs.filter(tab => (tab.pinned && sharesPins) || ownsTab(tab, who, key === viewKey))
+  return tabs.filter(tab => (isWorkspaceTab(tab) && sharesPins) || ownsTab(tab, who, key === viewKey))
+}
+
+/** Tabs an AGENT may drive for `who`: its own session tabs plus the Browser
+ *  pages IT opened. Browser pages stay visible to every session (workspace),
+ *  but a background session's tool must never drive a page another
+ *  conversation left open — so agent scope matches the page's reuse hint.
+ *  Pinned-but-not-URL tabs are explicit workspace artifacts, never driven. */
+export function ownedTabsFor(
+  tabs: readonly PreviewTab[],
+  who: OwnerIdentity,
+  key: string,
+  viewKey: string
+): PreviewTab[] {
+  const rotated = $rotatedSessionIds.get()
+  const pending = $pendingRuntimeByTab.get()
+  const draftRuntime = $activeSessionId.get()
+  const runtime = who.runtimeId ?? (who.sessionId == null ? draftRuntime : null)
+
+  return tabs.filter(tab => {
+    if (tab.pinned && tab.target.kind !== 'url') {
+      return false
+    }
+
+    if (tab.sessionId != null) {
+      return who.sessionId != null && latestSessionId(tab.sessionId, rotated) === latestSessionId(who.sessionId, rotated)
+    }
+
+    if (pending.has(tab.id)) {
+      return runtime === pending.get(tab.id)
+    }
+
+    return key === viewKey && who.sessionId == null && runtime === draftRuntime
+  })
 }
 
 /** The primary's selection names a session the list already holds — one being

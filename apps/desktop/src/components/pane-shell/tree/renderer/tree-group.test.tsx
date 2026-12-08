@@ -9,7 +9,7 @@ import { $tabStripDefault, setTabStripDefault } from '@/store/tabstrip-prefs'
 import { stubMenuDomApis, stubResizeObserver } from '@/test/jsdom'
 
 import type { GroupNode } from '../model'
-import { $treeDragging, NEW_SESSION_DRAG, SESSION_TILE_DRAG } from '../store'
+import { $newSessionTabAction, $treeDragging, NEW_SESSION_DRAG, SESSION_TILE_DRAG } from '../store'
 
 import { TreeGroup } from './tree-group'
 
@@ -59,6 +59,7 @@ afterEach(() => {
   disposePane = null
   globalThis.document.querySelectorAll('[data-titlebar-cluster]').forEach(element => element.remove())
   delete globalThis.document.documentElement.dataset.hermesDesktopHost
+  $newSessionTabAction.set(null)
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -428,5 +429,53 @@ describe('TreeGroup', () => {
 
     hold(screen.getByText('Pane chrome'))
     expect(screen.getAllByRole('menuitem', { name: /close/i }).length).toBeGreaterThan(0)
+  })
+
+  // The strip's "+" is the SESSION button. It used to mirror the tab in front,
+  // so a zone showing a Browser minted a second Browser instead of the chat the
+  // user asked for; the globe glyph beside it is the Browser mint.
+  it('mints a session from the "+" even when a Browser tab is in front', () => {
+    const browserMint = vi.fn()
+    const sessionMint = vi.fn()
+
+    const disposeBrowser = registry.register({
+      area: 'panes',
+      data: { newTab: browserMint, placement: 'main' },
+      id: 'browser-pane',
+      render: () => <div>Browser body</div>,
+      title: 'Browser'
+    })
+
+    disposePane = () => disposeBrowser()
+    $newSessionTabAction.set(sessionMint)
+    vi.stubGlobal('CSS', { escape: (value: string) => value })
+    stubResizeObserver()
+    stubMenuDomApis()
+
+    const node: GroupNode = {
+      active: 'browser-pane',
+      id: 'terminal-zone',
+      minimized: false,
+      panes: ['browser-pane'],
+      tabStrip: 'always',
+      type: 'group'
+    }
+
+    render(<TreeGroup node={node} parentAxis="row" />)
+
+    const plus = container!.querySelector<HTMLButtonElement>(
+      '[data-tree-group="terminal-zone"] button[aria-label="New session tab"]'
+    )
+
+    expect(plus).not.toBeNull()
+
+    act(() => {
+      fireEvent.click(plus!)
+    })
+
+    expect(sessionMint).toHaveBeenCalledTimes(1)
+    expect(browserMint).not.toHaveBeenCalled()
+
+    $newSessionTabAction.set(null)
   })
 })
